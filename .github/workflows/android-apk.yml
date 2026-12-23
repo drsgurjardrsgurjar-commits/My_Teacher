@@ -1,8 +1,6 @@
 name: Android APK
 on:
   workflow_dispatch:
-  push:
-    branches: [ main ]
 permissions:
   contents: read
 jobs:
@@ -13,12 +11,28 @@ jobs:
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: '21'
       - uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: '8.9'
-      - name: Build debug APK
-        run: gradle assembleDebug --no-daemon
+          gradle-version: '8.11.1'
+      - name: Add original 3D model to app assets
+        run: |
+          mkdir -p app/src/main/assets/models
+          curl --fail --location --retry 5 --retry-all-errors --retry-delay 3 \
+            'https://github.com/drsgurjardrsgurjar-commits/My_Teacher/releases/download/v1.0.0/The_Gentleman.glb' \
+            --output app/src/main/assets/models/The_Gentleman.glb
+          echo 'a6d2aba8896e2b8e3d34df9c89ad34fdc7c565ad46fad00f58be2f96e632b916  app/src/main/assets/models/The_Gentleman.glb' | sha256sum --check
+      - name: Build debug APK (retry transient Maven rate limits)
+        run: |
+          for attempt in 1 2 3; do
+            if gradle assembleDebug --no-daemon; then
+              exit 0
+            fi
+            if [ "$attempt" -lt 3 ]; then
+              sleep $((attempt * 20))
+            fi
+          done
+          exit 1
       - uses: actions/upload-artifact@v4
         with:
           name: My-Teacher-debug-apk
