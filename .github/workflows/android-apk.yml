@@ -24,6 +24,37 @@ jobs:
             'https://github.com/drsgurjardrsgurjar-commits/My_Teacher/releases/download/v1.0.0/The_Gentleman.glb' \
             --output app/src/main/assets/models/The_Gentleman.glb
           echo 'a6d2aba8896e2b8e3d34df9c89ad34fdc7c565ad46fad00f58be2f96e632b916  app/src/main/assets/models/The_Gentleman.glb' | sha256sum --check
+      - name: Inspect original GLB rig and animation data
+        run: |
+          python3 - <<'PY'
+          import json, struct
+          p = 'app/src/main/assets/models/The_Gentleman.glb'
+          with open(p, 'rb') as f:
+              magic, version, length = struct.unpack('<4sII', f.read(12))
+              if magic != b'glTF' or version != 2:
+                  raise SystemExit('Unsupported GLB header')
+              chunk_len, chunk_type = struct.unpack('<II', f.read(8))
+              if chunk_type != 0x4E4F534A:
+                  raise SystemExit('GLB JSON chunk missing')
+              doc = json.loads(f.read(chunk_len).decode('utf-8').rstrip(' \\t\\r\\n\\0'))
+          print('GLB asset:', doc.get('asset', {}))
+          print('Scenes:', len(doc.get('scenes', [])))
+          print('Nodes:', len(doc.get('nodes', [])))
+          print('Skins:', len(doc.get('skins', [])))
+          print('Animations:', len(doc.get('animations', [])))
+          print('Meshes:', len(doc.get('meshes', [])))
+          for i, skin in enumerate(doc.get('skins', [])):
+              print('SKIN', i, 'name=', skin.get('name'), 'joints=', len(skin.get('joints', [])))
+          for i, anim in enumerate(doc.get('animations', [])):
+              print('ANIMATION', i, 'name=', anim.get('name'), 'channels=', len(anim.get('channels', [])))
+          for i, mesh in enumerate(doc.get('meshes', [])):
+              targets = sum(len(prim.get('targets', [])) for prim in mesh.get('primitives', []))
+              if targets:
+                  print('MORPH_TARGETS mesh', i, 'name=', mesh.get('name'), 'count=', targets)
+          for i, node in enumerate(doc.get('nodes', [])):
+              if any(k in node for k in ('skin', 'mesh')) or node.get('name'):
+                  print('NODE', i, node.get('name'), 'skin=', node.get('skin'), 'mesh=', node.get('mesh'))
+          PY
       - name: Build debug APK (retry transient Maven rate limits)
         run: |
           for attempt in 1 2 3; do
