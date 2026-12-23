@@ -1,4 +1,4 @@
-package in.myteacher.app
+package `in`.myteacher.app
 
 import android.net.Uri
 import android.os.Bundle
