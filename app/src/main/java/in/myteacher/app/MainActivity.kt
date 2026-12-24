@@ -202,12 +202,13 @@ class MainActivity : ComponentActivity() {
 private fun TeacherModelPreview(
     selectedPoint: String,
     selectedExpression: String,
-    selectedBodyLanguage: String?
+    selectedBodyLanguage: String?,
+    modifier: Modifier = Modifier
 ) {
     val modelNode = remember { mutableStateOf<ModelNode?>(null) }
 
     Box(
-        Modifier.fillMaxWidth().height(260.dp)
+        modifier
             .clip(RoundedCornerShape(16.dp))
             .background(Color(0xFF20252B)),
         contentAlignment = Alignment.Center
@@ -587,9 +588,12 @@ private fun TeacherStudio() {
     var showBoard by remember { mutableStateOf(false) }
     Surface(Modifier.fillMaxSize(), color = Color(0xFFF3F4F6)) {
         if (showBoard) {
-            Column(Modifier.fillMaxSize()) {
-                TextButton(onClick = { showBoard = false }) { Text("← Back to Classroom") }
-                DigitalClassroomBoard()
+            Column(Modifier.fillMaxSize().background(Color(0xFF20252B)).padding(6.dp)) {
+                TextButton(onClick = { showBoard = false }) { Text("← Back to Teacher Studio", color = Color.White) }
+                Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TeacherModelPreview(selectedPoint, selectedExpression, selectedBodyLanguage, Modifier.weight(0.38f).fillMaxHeight())
+                    Box(Modifier.weight(0.62f).fillMaxHeight()) { DigitalClassroomBoard() }
+                }
             }
         } else {
             Column(Modifier.fillMaxSize().padding(12.dp)) {
@@ -599,7 +603,7 @@ private fun TeacherStudio() {
                 }
                 Spacer(Modifier.height(8.dp))
                 Text("3D TEACHER — 21 POINT SYSTEM", style = MaterialTheme.typography.labelLarge)
-                TeacherModelPreview(selectedPoint, selectedExpression, selectedBodyLanguage)
+                TeacherModelPreview(selectedPoint, selectedExpression, selectedBodyLanguage, Modifier.fillMaxWidth().height(260.dp))
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     items(characterPoints) { point ->
                         FilterChip(selected = selectedPoint == point, onClick = { selectedPoint=point; selectedBodyLanguage=null }, label={ Text(point) })
