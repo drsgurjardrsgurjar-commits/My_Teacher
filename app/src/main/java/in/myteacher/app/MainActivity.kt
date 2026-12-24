@@ -537,7 +537,7 @@ private fun DigitalClassroomBoard(teacherPoint: String = "Full body", teacherExp
             Column(Modifier.fillMaxWidth().background(Color(0xFF303842), RoundedCornerShape(8.dp)).padding(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text("INK COLOUR — selected colour is used on the board", color = Color.White)
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                    items(listOf("PEN", "ERASER", "LINE", "DOTTED LINE", "UNDERLINE", "RECTANGLE", "CIRCLE", "TRIANGLE", "ARROW")) { tool ->
+                    items(listOf("PEN", "MARKER", "HIGHLIGHTER", "ERASER", "LINE", "DOTTED LINE", "UNDERLINE", "RECTANGLE", "CIRCLE", "TRIANGLE", "ARROW")) { tool ->
                         FilterChip(selected = drawTool == tool, onClick = { drawTool = tool }, label = { Text(tool) })
                     }
                 }
@@ -603,20 +603,24 @@ private fun DigitalClassroomBoard(teacherPoint: String = "Full body", teacherExp
                 detectDragGestures(
                     onDragStart = { start ->
                         when (drawTool) {
-                            "PEN" -> { snapshotInk(); activePoints = listOf(start) }
+                            "PEN", "MARKER", "HIGHLIGHTER" -> { snapshotInk(); activePoints = listOf(start) }
                             "ERASER" -> snapshotInk()
                             "LINE", "DOTTED LINE", "UNDERLINE", "RECTANGLE", "CIRCLE", "TRIANGLE", "ARROW" -> { snapshotInk(); shapeStart = start; shapeEnd = start }
                         }
                     },
                     onDrag = { change, _ ->
                         val p = change.position
-                        if (drawTool == "PEN") activePoints = activePoints + p
+                        if (drawTool in listOf("PEN", "MARKER", "HIGHLIGHTER")) activePoints = activePoints + p
                         else if (drawTool in listOf("LINE", "DOTTED LINE", "UNDERLINE", "RECTANGLE", "CIRCLE", "TRIANGLE", "ARROW")) shapeEnd = p
                         else if (drawTool == "ERASER") { val kept = strokes.filterNot { stroke -> stroke.points.any { (it - p).getDistance() < 24f } }; strokes.clear(); strokes.addAll(kept) }
                         change.consume()
                     },
                     onDragEnd = {
-                        if (drawTool == "PEN" && activePoints.size > 1) strokes.add(BoardStroke(activePoints, selectedInkColor.copy(alpha = inkAlpha), inkWidth))
+                        if (drawTool in listOf("PEN", "MARKER", "HIGHLIGHTER") && activePoints.size > 1) {
+                            val factor = if (drawTool == "MARKER") 2f else if (drawTool == "HIGHLIGHTER") 3f else 1f
+                            val alpha = if (drawTool == "HIGHLIGHTER") minOf(inkAlpha, 0.28f) else inkAlpha
+                            strokes.add(BoardStroke(activePoints, selectedInkColor.copy(alpha = alpha), inkWidth * factor))
+                        }
                         val start = shapeStart
                         if (start != null && drawTool in listOf("LINE", "DOTTED LINE", "UNDERLINE", "RECTANGLE", "CIRCLE", "TRIANGLE", "ARROW")) {
                             val end = shapeEnd ?: start
@@ -644,7 +648,11 @@ private fun DigitalClassroomBoard(teacherPoint: String = "Full body", teacherExp
                     }
                 )
             })) {
-                (strokes.toList() + listOfNotNull(if (activePoints.size > 1) BoardStroke(activePoints, selectedInkColor.copy(alpha = inkAlpha), inkWidth) else null)).forEach { stroke ->
+                (strokes.toList() + listOfNotNull(if (activePoints.size > 1) {
+                    val factor = if (drawTool == "MARKER") 2f else if (drawTool == "HIGHLIGHTER") 3f else 1f
+                    val alpha = if (drawTool == "HIGHLIGHTER") minOf(inkAlpha, 0.28f) else inkAlpha
+                    BoardStroke(activePoints, selectedInkColor.copy(alpha = alpha), inkWidth * factor)
+                } else null)).forEach { stroke ->
                     val path = Path().apply { moveTo(stroke.points.first().x, stroke.points.first().y); stroke.points.drop(1).forEach { lineTo(it.x, it.y) } }
                     drawPath(path, stroke.color, style = Stroke(width = stroke.width))
                 }
