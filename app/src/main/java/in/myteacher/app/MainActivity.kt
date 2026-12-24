@@ -353,6 +353,7 @@ private fun BoardAssetView(asset: BoardAsset, pdfBitmaps: Map<String, List<Bitma
             if (bitmap != null) androidx.compose.foundation.Image(bitmap.asImageBitmap(), asset.caption, modifier, contentScale = ContentScale.Fit)
                 else Box(modifier, contentAlignment = Alignment.Center) { Text("PDF page loading…") }
         }
+        BoardAssetKind.TEXT -> Box(modifier.background(Color.White).padding(8.dp), contentAlignment = Alignment.CenterStart) { Text(asset.caption, color = Color.Black, fontSize = 22.sp) }
     }
 }
 
