@@ -423,6 +423,7 @@ private fun DigitalClassroomBoard(teacherPoint: String = "Full body", teacherExp
     val selectedIds = remember { mutableStateListOf<String>() }
     var multiSelect by remember { mutableStateOf(false) }
     var copiedAsset by remember { mutableStateOf<BoardAsset?>(null) }
+    var copiedInk by remember { mutableStateOf<List<BoardStroke>>(emptyList()) }
     var fullScreen by remember { mutableStateOf(false) }
     var boardZoom by remember { mutableFloatStateOf(1f) }
     var boardPanX by remember { mutableFloatStateOf(0f) }
@@ -639,6 +640,24 @@ private fun DigitalClassroomBoard(teacherPoint: String = "Full body", teacherExp
                 OutlinedButton(onClick = { drawTool = if (drawTool == "PEN") "SELECT" else "PEN" }) { Text(if (drawTool == "PEN") "Pen ON" else "Pen") }
                 OutlinedButton(onClick = { drawTool = if (drawTool == "ERASER") "SELECT" else "ERASER" }) { Text(if (drawTool == "ERASER") "Eraser ON" else "Eraser") }
                 OutlinedButton(onClick = { snapshotInk(); strokes.removeAll { it.pageNumber == pageNumber }; activePoints = emptyList() }) { Text("Clear Ink") }
+                OutlinedButton(
+                    onClick = { copiedInk = strokes.filter { it.pageNumber == pageNumber }.map { it.copy(points = it.points.toList()) } },
+                    enabled = strokes.any { it.pageNumber == pageNumber }
+                ) { Text("Copy Ink") }
+                OutlinedButton(
+                    onClick = {
+                        if (copiedInk.isNotEmpty()) {
+                            snapshotInk()
+                            strokes.addAll(copiedInk.map { stroke ->
+                                stroke.copy(
+                                    points = stroke.points.map { point -> Offset(point.x + 28f, point.y + 28f) },
+                                    pageNumber = pageNumber
+                                )
+                            })
+                        }
+                    },
+                    enabled = copiedInk.isNotEmpty()
+                ) { Text("Paste Ink") }
                 OutlinedButton(onClick = { undoInk() }, enabled = inkUndo.isNotEmpty()) { Text("Undo Ink") }
                 OutlinedButton(onClick = { redoInk() }, enabled = inkRedo.isNotEmpty()) { Text("Redo Ink") }
                 OutlinedButton(onClick = { if (undo.isNotEmpty()) { redo.add(assets.toList()); val old = undo.removeAt(undo.lastIndex); assets.clear(); assets.addAll(old) } }, enabled = undo.isNotEmpty()) { Text("Undo") }
