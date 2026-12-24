@@ -28,6 +28,7 @@ import coil.compose.AsyncImage
 import io.github.sceneview.SceneView
 import io.github.sceneview.rememberModelInstance
 import io.github.sceneview.node.ModelNode
+import io.github.sceneview.math.Rotation
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 
@@ -76,7 +77,7 @@ private fun animationForPoint(point: String): String = when (point) {
     "Face Rig", "Natural blinking", "Eyebrow movement", "Mouth movement", "Jaw movement" -> "Talk"
     "Eye movement", "Neck movement" -> "Look around"
     "Shoulder movement", "Arm movement", "Elbow movement" -> "Talk with gestures"
-    "Wrist movement" -> "Wave"
+    "Wrist movement" -> "Idle"
     "Finger movement" -> "Thumbs up"
     "Hand gestures" -> "Point at the board"
     "Leg movement", "Walking" -> "Walk"
@@ -123,57 +124,70 @@ private fun TeacherModelPreview(
     LaunchedEffect(modelNode.value, selectedPoint) {
         val node = modelNode.value ?: return@LaunchedEffect
         node.playingAnimations.clear()
-        when (selectedPoint) {
-            "Walk to board" -> {
-                node.playAnimation("Walk", loop = false)
-                delay(2200)
-                node.playingAnimations.clear()
-                node.playAnimation("Write on the board", loop = true)
+        if (selectedPoint != "Wrist movement") {
+            when (selectedPoint) {
+                "Walk to board" -> {
+                    node.playAnimation("Walk", loop = false)
+                    delay(2200)
+                    node.playingAnimations.clear()
+                    node.playAnimation("Write on the board", loop = true)
+                }
+                "Turn back" -> {
+                    node.playAnimation("Turn left 90°", loop = false)
+                    delay(900)
+                    node.playingAnimations.clear()
+                    node.playAnimation("Turn left 90°", loop = false)
+                }
+                else -> node.playAnimation(animationForPoint(selectedPoint), loop = true)
             }
-            "Turn back" -> {
-                node.playAnimation("Turn left 90°", loop = false)
-                delay(900)
-                node.playingAnimations.clear()
-                node.playAnimation("Turn left 90°", loop = false)
-            }
-            else -> node.playAnimation(animationForPoint(selectedPoint), loop = true)
         }
     }
 
-    LaunchedEffect(modelNode.value, selectedExpression) {
+    // Wrist is controlled at the actual RightHand joint, not with the full-arm Wave clip.
+    LaunchedEffect(modelNode.value, selectedPoint) {
+        if (selectedPoint != "Wrist movement") return@LaunchedEffect
         val node = modelNode.value ?: return@LaunchedEffect
-        node.setMorphWeights(expressionWeights(selectedExpression), 0)
+        val wrist = node.emptyNodes.firstOrNull { it.name == "RightHand" }
+            ?: return@LaunchedEffect
+        val rest = wrist.rotation
+        var phase = 0f
+        while (isActive) {
+            val angle = kotlin.math.sin(phase) * 7f
+            wrist.rotation = Rotation(rest.x, rest.y, rest.z + angle)
+            phase += 0.12f
+            delay(32)
+        }
+        wrist.rotation = rest
     }
 
-    // Automatic blink uses the GLB's eyeBlinkLeft and eyeBlinkRight morph targets.
+    // One facial driver owns all morph writes. This prevents blinking, expressions and
+    // mouth motion from overwriting one another in separate concurrent coroutines.
     LaunchedEffect(modelNode.value, selectedExpression, selectedPoint) {
         val node = modelNode.value ?: return@LaunchedEffect
         val base = expressionWeights(selectedExpression)
-        while (isActive) {
-            delay(2800)
-            val blink = base.copyOf()
-            blink[0] = 1f
-            blink[1] = 1f
-            node.setMorphWeights(blink, 0)
-            delay(130)
-            node.setMorphWeights(base, 0)
-        }
-    }
-
-    // Simple repeating viseme sequence for visible mouth/jaw motion; this is not voice-synchronised.
-    LaunchedEffect(modelNode.value, selectedPoint) {
-        if (selectedPoint != "Mouth movement" && selectedPoint != "Jaw movement" &&
-            selectedPoint != "Face Rig") return@LaunchedEffect
-        val node = modelNode.value ?: return@LaunchedEffect
-        val base = expressionWeights(selectedExpression)
+        val talking = selectedPoint == "Mouth movement" ||
+            selectedPoint == "Jaw movement" || selectedPoint == "Face Rig"
         val visemes = listOf(29, 30, 32, 33, 31, 20)
+        var visemeIndex = 0
+        var lastBlink = 0L
+        val startedAt = System.currentTimeMillis()
         while (isActive) {
-            for (index in visemes) {
-                val frame = base.copyOf()
-                frame[11] = .45f
-                frame[index] = .8f
-                node.setMorphWeights(frame, 0)
-                delay(180)
+            val now = System.currentTimeMillis()
+            val frame = base.copyOf()
+            if (talking) {
+                frame[11] = 0.32f
+                frame[visemes[visemeIndex]] = 0.62f
+                visemeIndex = (visemeIndex + 1) % visemes.size
+            }
+            if (now - lastBlink >= 2800L) {
+                frame[0] = 1f
+                frame[1] = 1f
+                lastBlink = now
+            }
+            node.setMorphWeights(frame, 0)
+            delay(if (talking) 150L else 80L)
+            if (now - lastBlink < 140L && !talking) {
+                node.setMorphWeights(base, 0)
             }
         }
     }
