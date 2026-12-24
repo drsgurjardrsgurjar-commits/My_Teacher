@@ -406,6 +406,11 @@ private fun DigitalClassroomBoard(teacherPoint: String = "Full body", teacherExp
     var inkWidth by remember { mutableFloatStateOf(4f) }
     var inkAlpha by remember { mutableFloatStateOf(1f) }
     val strokes = remember { mutableStateListOf<BoardStroke>() }
+    val inkUndo = remember { mutableStateListOf<List<BoardStroke>>() }
+    val inkRedo = remember { mutableStateListOf<List<BoardStroke>>() }
+    fun snapshotInk() { inkUndo.add(strokes.toList()); if (inkUndo.size > 40) inkUndo.removeAt(0); inkRedo.clear() }
+    fun undoInk() { if (inkUndo.isNotEmpty()) { inkRedo.add(strokes.toList()); val old = inkUndo.removeAt(inkUndo.lastIndex); strokes.clear(); strokes.addAll(old) } }
+    fun redoInk() { if (inkRedo.isNotEmpty()) { inkUndo.add(strokes.toList()); val next = inkRedo.removeAt(inkRedo.lastIndex); strokes.clear(); strokes.addAll(next) } }
     var activePoints by remember { mutableStateOf<List<Offset>>(emptyList()) }
     val undo = remember { mutableStateListOf<List<BoardAsset>>() }
     val redo = remember { mutableStateListOf<List<BoardAsset>>() }
@@ -547,7 +552,9 @@ private fun DigitalClassroomBoard(teacherPoint: String = "Full body", teacherExp
                 Button(onClick = { importMedia.launch(arrayOf("image/*", "video/*", "application/pdf")) }) { Text("Add image/video/PDF") }
                 OutlinedButton(onClick = { drawTool = if (drawTool == "PEN") "SELECT" else "PEN" }) { Text(if (drawTool == "PEN") "Pen ON" else "Pen") }
                 OutlinedButton(onClick = { drawTool = if (drawTool == "ERASER") "SELECT" else "ERASER" }) { Text(if (drawTool == "ERASER") "Eraser ON" else "Eraser") }
-                OutlinedButton(onClick = { strokes.clear(); activePoints = emptyList() }) { Text("Clear Ink") }
+                OutlinedButton(onClick = { snapshotInk(); strokes.clear(); activePoints = emptyList() }) { Text("Clear Ink") }
+                OutlinedButton(onClick = { undoInk() }, enabled = inkUndo.isNotEmpty()) { Text("Undo Ink") }
+                OutlinedButton(onClick = { redoInk() }, enabled = inkRedo.isNotEmpty()) { Text("Redo Ink") }
                 OutlinedButton(onClick = { if (undo.isNotEmpty()) { redo.add(assets.toList()); val old = undo.removeAt(undo.lastIndex); assets.clear(); assets.addAll(old) } }, enabled = undo.isNotEmpty()) { Text("Undo") }
                 OutlinedButton(onClick = { if (redo.isNotEmpty()) { undo.add(assets.toList()); val next = redo.removeAt(redo.lastIndex); assets.clear(); assets.addAll(next) } }, enabled = redo.isNotEmpty()) { Text("Redo") }
                 OutlinedButton(onClick = { snapshot(); assets.clear(); selectedId = null }) { Text("Reset") }
@@ -587,7 +594,7 @@ private fun DigitalClassroomBoard(teacherPoint: String = "Full body", teacherExp
             if (assets.isEmpty()) Text("यहाँ Image, Video या PDF जोड़ें", Modifier.align(Alignment.Center), color = Color.DarkGray)
             Canvas(Modifier.fillMaxSize().then(if (drawTool == "SELECT") Modifier else Modifier.pointerInput(drawTool) {
                 detectDragGestures(
-                    onDragStart = { start -> if (drawTool == "PEN") activePoints = listOf(start) },
+                    onDragStart = { start -> if (drawTool == "PEN") { snapshotInk(); activePoints = listOf(start) } else if (drawTool == "ERASER") snapshotInk() },
                     onDrag = { change, _ ->
                         val p = change.position
                         if (drawTool == "PEN") activePoints = activePoints + p
