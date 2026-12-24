@@ -413,6 +413,7 @@ private fun DigitalClassroomBoard(teacherPoint: String = "Full body", teacherExp
     fun redoInk() { if (inkRedo.isNotEmpty()) { inkUndo.add(strokes.toList()); val next = inkRedo.removeAt(inkRedo.lastIndex); strokes.clear(); strokes.addAll(next) } }
     var activePoints by remember { mutableStateOf<List<Offset>>(emptyList()) }
     var shapeStart by remember { mutableStateOf<Offset?>(null) }
+    var shapeEnd by remember { mutableStateOf<Offset?>(null) }
     val undo = remember { mutableStateListOf<List<BoardAsset>>() }
     val redo = remember { mutableStateListOf<List<BoardAsset>>() }
     var restored by remember { mutableStateOf(false) }
@@ -604,12 +605,13 @@ private fun DigitalClassroomBoard(teacherPoint: String = "Full body", teacherExp
                         when (drawTool) {
                             "PEN" -> { snapshotInk(); activePoints = listOf(start) }
                             "ERASER" -> snapshotInk()
-                            "LINE", "RECTANGLE", "CIRCLE", "TRIANGLE", "ARROW" -> { snapshotInk(); shapeStart = start }
+                            "LINE", "RECTANGLE", "CIRCLE", "TRIANGLE", "ARROW" -> { snapshotInk(); shapeStart = start; shapeEnd = start }
                         }
                     },
                     onDrag = { change, _ ->
                         val p = change.position
                         if (drawTool == "PEN") activePoints = activePoints + p
+                        else if (drawTool in listOf("LINE", "RECTANGLE", "CIRCLE", "TRIANGLE", "ARROW")) shapeEnd = p
                         else if (drawTool == "ERASER") { val kept = strokes.filterNot { stroke -> stroke.points.any { (it - p).getDistance() < 24f } }; strokes.clear(); strokes.addAll(kept) }
                         change.consume()
                     },
@@ -617,7 +619,7 @@ private fun DigitalClassroomBoard(teacherPoint: String = "Full body", teacherExp
                         if (drawTool == "PEN" && activePoints.size > 1) strokes.add(BoardStroke(activePoints, selectedInkColor.copy(alpha = inkAlpha), inkWidth))
                         val start = shapeStart
                         if (start != null && drawTool in listOf("LINE", "RECTANGLE", "CIRCLE", "TRIANGLE", "ARROW")) {
-                            val end = activePoints.lastOrNull() ?: start
+                            val end = shapeEnd ?: start
                             val left = minOf(start.x, end.x); val right = maxOf(start.x, end.x)
                             val top = minOf(start.y, end.y); val bottom = maxOf(start.y, end.y)
                             val pts = when (drawTool) {
@@ -629,7 +631,7 @@ private fun DigitalClassroomBoard(teacherPoint: String = "Full body", teacherExp
                             }
                             if (pts.size > 1) strokes.add(BoardStroke(pts, selectedInkColor.copy(alpha=inkAlpha), inkWidth))
                         }
-                        shapeStart = null; activePoints = emptyList()
+                        shapeStart = null; shapeEnd = null; activePoints = emptyList()
                     }
                 )
             })) {
