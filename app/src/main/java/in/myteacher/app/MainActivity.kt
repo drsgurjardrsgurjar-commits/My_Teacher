@@ -458,6 +458,8 @@ private fun DigitalClassroomBoard(teacherPoint: String = "Full body", teacherExp
     var showGeometryDialog by remember { mutableStateOf(false) }
     var showGraphDialog by remember { mutableStateOf(false) }
     var showScienceDialog by remember { mutableStateOf(false) }
+    var showHumanBodyDialog by remember { mutableStateOf(false) }
+    var humanBodyChoice by remember { mutableStateOf("Human Body") }
     var scienceChoice by remember { mutableStateOf("Atom") }
     var graphSlopeDraft by remember { mutableStateOf("1") }
     var graphInterceptDraft by remember { mutableStateOf("0") }
@@ -873,6 +875,7 @@ private fun DigitalClassroomBoard(teacherPoint: String = "Full body", teacherExp
                 TextButton(onClick = { showGeometryDialog = true }) { Text("Geometry Tools") }
                 TextButton(onClick = { graphSlopeDraft = "1"; graphInterceptDraft = "0"; showGraphDialog = true }) { Text("Graph Plotter") }
                 TextButton(onClick = { scienceChoice = "Atom"; showScienceDialog = true }) { Text("Science Diagrams") }
+                TextButton(onClick = { humanBodyChoice = "Human Body"; showHumanBodyDialog = true }) { Text("Human Body Diagrams") }
             }
             if (cropMode && selectedId != null) {
                 val cropIndex = assets.indexOfFirst { it.id == selectedId }
@@ -900,6 +903,104 @@ private fun DigitalClassroomBoard(teacherPoint: String = "Full body", teacherExp
             }
         }
     }
+    if (showHumanBodyDialog) AlertDialog(
+        onDismissRequest = { showHumanBodyDialog = false },
+        title = { Text("Human Body Diagrams") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                listOf("Human Body", "Digestive System", "Respiratory System", "Circulatory System", "Skeleton").forEach { option ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        RadioButton(selected = humanBodyChoice == option, onClick = { humanBodyChoice = option })
+                        Text(option)
+                    }
+                }
+                Text("शैक्षिक schematic diagram current board page पर labels सहित बनेगा।", style = MaterialTheme.typography.bodySmall)
+            }
+        },
+        confirmButton = { TextButton(onClick = {
+            snapshotInk()
+            snapshot()
+            val blue = Color(0xFF1565C0)
+            val red = Color(0xFFD32F2F)
+            val green = Color(0xFF2E7D32)
+            val orange = Color(0xFFEF6C00)
+            fun line(points: List<Offset>, color: Color = blue, width: Float = 4f) {
+                if (points.size > 1) strokes.add(BoardStroke(points, color, width, pageNumber))
+            }
+            fun circle(cx: Float, cy: Float, rx: Float, ry: Float = rx, color: Color = blue) {
+                val pts=(0..64).map { n -> val a=n*2.0*Math.PI/64.0; Offset(cx+rx*kotlin.math.cos(a).toFloat(),cy+ry*kotlin.math.sin(a).toFloat()) }
+                line(pts,color)
+            }
+            fun label(value: String, x: Float, y: Float, color: Color = Color.Black) {
+                assets.add(BoardAsset(java.util.UUID.randomUUID().toString(), Uri.EMPTY, BoardAssetKind.TEXT,
+                    x=x,y=y,caption=value,pageNumber=pageNumber,textSizeSp=16f,
+                    textColorArgb=color.toArgb(),textBackgroundArgb=android.graphics.Color.TRANSPARENT))
+            }
+            // Common simplified human silhouette
+            circle(250f,82f, thirty = 0f)
+            when (humanBodyChoice) {
+                "Human Body" -> {
+                    circle(250f,82f,35f,35f,orange)
+                    line(listOf(Offset(250f,118f),Offset(250f,245f)),blue,7f)
+                    line(listOf(Offset(250f,145f),Offset(175f,205f),Offset(135f,285f)),blue,7f)
+                    line(listOf(Offset(250f,145f),Offset(325f,205f),Offset(365f,285f)),blue,7f)
+                    line(listOf(Offset(250f,245f),Offset(205f,330f),Offset(185f,390f)),blue,7f)
+                    line(listOf(Offset(250f,245f),Offset(295f,330f),Offset(315f,390f)),blue,7f)
+                    label("Head",300f,65f); label("Torso",300f,165f); label("Arms",95f,215f); label("Legs",325f,345f)
+                }
+                "Digestive System" -> {
+                    circle(250f,82f,30f,30f,orange)
+                    line(listOf(Offset(250f,115f),Offset(250f,150f)),blue,5f)
+                    line(listOf(Offset(205f,145f),Offset(295f,145f),Offset(315f,280f),Offset(185f,280f),Offset(205f,145f)),blue,3f)
+                    line(listOf(Offset(250f,150f),Offset(250f,185f),Offset(230f,205f)),orange,5f)
+                    line(listOf(Offset(230f,205f),Offset(270f,205f),Offset(275f,235f),Offset(225f,235f),Offset(230f,205f)),orange,5f)
+                    (0..4).forEach { n -> line(listOf(Offset(220f,245f+n*7f),Offset(280f,245f+n*7f)),green,3f) }
+                    line(listOf(Offset(250f,280f),Offset(250f,315f)),red,4f)
+                    label("Mouth / Oesophagus",310f,125f); label("Stomach",300f,205f,orange); label("Small intestine",65f,255f,green); label("Large intestine",300f,270f)
+                }
+                "Respiratory System" -> {
+                    line(listOf(Offset(250f,110f),Offset(250f,175f),Offset(230f,195f)),blue,6f)
+                    line(listOf(Offset(250f,175f),Offset(270f,195f)),blue,6f)
+                    circle(205f,235f,48f,75f,red); circle(295f,235f,48f,75f,red)
+                    line(listOf(Offset(230f,195f),Offset(205f,190f)),blue,4f)
+                    line(listOf(Offset(270f,195f),Offset(295f,190f)),blue,4f)
+                    for (n in 0..4) {
+                        line(listOf(Offset(250f,205f+n*18f),Offset(205f,205f+n*18f)),blue,2f)
+                        line(listOf(Offset(250f,205f+n*18f),Offset(295f,205f+n*18f)),blue,2f)
+                    }
+                    line(listOf(Offset(160f,320f),Offset(340f,320f)),green,4f)
+                    label("Trachea",285f,145f); label("Right lung",75f,220f,red); label("Left lung",330f,220f,red); label("Diaphragm",185f,330f,green)
+                }
+                "Circulatory System" -> {
+                    circle(250f,82f,30f,30f,orange)
+                    line(listOf(Offset(250f,115f),Offset(250f,330f)),blue,3f)
+                    line(listOf(Offset(250f,155f),Offset(175f,205f),Offset(150f,285f)),red,4f)
+                    line(listOf(Offset(250f,155f),Offset(325f,205f),Offset(350f,285f)),red,4f)
+                    line(listOf(Offset(250f,300f),Offset(205f,355f),Offset(195f,395f)),blue,4f)
+                    line(listOf(Offset(250f,300f),Offset(295f,355f),Offset(305f,395f)),blue,4f)
+                    circle(250f,205f,24f,28f,red)
+                    line(listOf(Offset(250f,180f),Offset(235f,160f)),red,3f)
+                    line(listOf(Offset(250f,180f),Offset(265f,160f)),red,3f)
+                    label("Heart",285f,190f,red); label("Arteries",85f,220f,red); label("Veins",355f,250f,blue)
+                }
+                else -> {
+                    circle(250f,82f,30f,30f,orange)
+                    line(listOf(Offset(250f,115f),Offset(250f,330f)),blue,6f)
+                    line(listOf(Offset(250f,145f),Offset(175f,205f),Offset(145f,285f)),blue,5f)
+                    line(listOf(Offset(250f,145f),Offset(325f,205f),Offset(355f,285f)),blue,5f)
+                    line(listOf(Offset(250f,330f),Offset(205f,385f)),blue,6f)
+                    line(listOf(Offset(250f,330f),Offset(295f,385f)),blue,6f)
+                    [140f,190f,240f,290f].forEach { y -> line(listOf(Offset(225f,y),Offset(275f,y)),red,3f) }
+                    line(listOf(Offset(250f,115f),Offset(250f,330f)),red,4f)
+                    label("Skull",300f,70f); label("Rib cage",300f,190f); label("Spine",100f,215f); label("Pelvis",290f,300f)
+                }
+            }
+            selectedId = assets.lastOrNull()?.id
+            showHumanBodyDialog = false
+        }) { Text("Insert Diagram") } },
+        dismissButton = { TextButton(onClick = { showHumanBodyDialog = false }) { Text("Cancel") } }
+    )
+
     if (showScienceDialog) AlertDialog(
         onDismissRequest = { showScienceDialog = false },
         title = { Text("Science Diagram Library") },
