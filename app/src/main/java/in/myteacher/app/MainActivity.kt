@@ -723,9 +723,9 @@ private fun DigitalClassroomBoard(teacherPoint: String = "Full body", teacherExp
                         assets.indices.filter { assets[it].groupId in groups }.forEach { i -> assets[i] = assets[i].copy(groupId = null) }
                     }
                 }, enabled = selectedIds.any { id -> assets.firstOrNull { it.id == id }?.groupId != null }) { Text("Ungroup") }
-                TextButton(onClick = { selectedId?.let { id -> val a=assets.firstOrNull { it.id==id }; if(a!=null){ snapshot(); assets.add(a.copy(id=java.util.UUID.randomUUID().toString(),x=a.x+24f,y=a.y+24f,locked=false)) } } }, enabled = selectedId != null) { Text("Duplicate") }
+                TextButton(onClick = { selectedId?.let { id -> val a=assets.firstOrNull { it.id==id }; if(a!=null){ snapshot(); assets.add(a.copy(id=java.util.UUID.randomUUID().toString(),x=a.x+24f,y=a.y+24f,locked=false,groupId=null)) } } }, enabled = selectedId != null) { Text("Duplicate") }
                 TextButton(onClick = { copiedAsset = selectedId?.let { id -> assets.firstOrNull { it.id == id } } }, enabled = selectedId != null) { Text("Copy") }
-                TextButton(onClick = { copiedAsset?.let { item -> snapshot(); val copy = item.copy(id=java.util.UUID.randomUUID().toString(), x=item.x+28f, y=item.y+28f, locked=false, pageNumber=pageNumber); assets.add(copy); selectedId=copy.id } }, enabled = copiedAsset != null) { Text("Paste") }
+                TextButton(onClick = { copiedAsset?.let { item -> snapshot(); val copy = item.copy(id=java.util.UUID.randomUUID().toString(), x=item.x+28f, y=item.y+28f, locked=false, pageNumber=pageNumber, groupId=null); assets.add(copy); selectedId=copy.id } }, enabled = copiedAsset != null) { Text("Paste") }
                 TextButton(onClick = { selectedId?.let { id -> snapshot(); assets.removeAll { it.id==id }; selectedId=null } }, enabled = selectedId != null) { Text("Delete") }
                 TextButton(onClick = { selectedId?.let { id -> updateAsset(id) { it.copy(rotation=it.rotation+90f) } } }, enabled = selectedId != null) { Text("Rotate") }
                 TextButton(onClick = { selectedId?.let { id -> val i=assets.indexOfFirst { it.id==id }; if(i>0){ snapshot(); val item=assets.removeAt(i); assets.add(i-1,item) } } }, enabled = selectedId != null) { Text("Layer Up") }
