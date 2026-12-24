@@ -57,6 +57,7 @@ import io.github.sceneview.node.ModelNode
 import io.github.sceneview.math.Rotation
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.flow.collect
 
 // Exactly the requested 21-point character control list.
 private val characterPoints = listOf(
@@ -371,6 +372,7 @@ private fun DigitalClassroomBoard() {
     var cropMode by remember { mutableStateOf(false) }
     val undo = remember { mutableStateListOf<List<BoardAsset>>() }
     val redo = remember { mutableStateListOf<List<BoardAsset>>() }
+    var restored by remember { mutableStateOf(false) }
 
     fun snapshot() { undo.add(assets.toList()); if (undo.size > 40) undo.removeAt(0); redo.clear() }
     fun updateAsset(id: String, transform: (BoardAsset) -> BoardAsset) {
@@ -402,24 +404,57 @@ private fun DigitalClassroomBoard() {
         }
     }
 
-    LaunchedEffect(assets.size, boardIndex) {
+    LaunchedEffect(Unit) {
         val file = File(context.filesDir, "board_state.json")
-        val root = JSONObject()
-        val boardArray = JSONArray()
-        boards.forEach { board ->
-            val arr = JSONArray()
-            board.forEach { item ->
-                arr.put(JSONObject().put("uri", item.uri.toString()).put("kind", item.kind.name)
-                    .put("page", item.pdfPage).put("x", item.x).put("y", item.y)
-                    .put("scale", item.scale).put("rotation", item.rotation)
-                    .put("locked", item.locked).put("caption", item.caption))
+        runCatching {
+            if (file.exists()) {
+                val root = JSONObject(file.readText())
+                val savedBoards = root.optJSONArray("boards") ?: JSONArray()
+                boards.clear()
+                for (bi in 0 until savedBoards.length()) {
+                    val arr = savedBoards.optJSONArray(bi) ?: JSONArray()
+                    val board = mutableStateListOf<BoardAsset>()
+                    for (i in 0 until arr.length()) {
+                        val item = arr.getJSONObject(i)
+                        board.add(BoardAsset(
+                            id = java.util.UUID.randomUUID().toString(), uri = Uri.parse(item.optString("uri")),
+                            kind = BoardAssetKind.valueOf(item.optString("kind", "IMAGE")),
+                            pdfPage = item.optInt("page"), x = item.optDouble("x").toFloat(), y = item.optDouble("y").toFloat(),
+                            scale = item.optDouble("scale", 1.0).toFloat(), rotation = item.optDouble("rotation").toFloat(),
+                            locked = item.optBoolean("locked"), caption = item.optString("caption"),
+                            cropped = item.optBoolean("cropped"), pageNumber = item.optInt("pageNumber")
+                        ))
+                    }
+                    boards.add(board)
+                }
+                if (boards.isEmpty()) boards.add(mutableStateListOf())
+                boardIndex = root.optInt("active", 0).coerceIn(0, boards.lastIndex)
             }
-            boardArray.put(arr)
         }
-        root.put("boards", boardArray).put("active", boardIndex)
-        runCatching { file.writeText(root.toString()) }
+        restored = true
     }
 
+    LaunchedEffect(boards, boardIndex, restored) {
+        if (!restored) return@LaunchedEffect
+        snapshotFlow { boards.map { it.toList() } to boardIndex }.collect { (boardSnapshots, activeBoard) ->
+            delay(350)
+            val root = JSONObject()
+            val boardArray = JSONArray()
+            boardSnapshots.forEach { board ->
+                val arr = JSONArray()
+                board.forEach { item ->
+                    arr.put(JSONObject().put("uri", item.uri.toString()).put("kind", item.kind.name)
+                        .put("page", item.pdfPage).put("x", item.x).put("y", item.y)
+                        .put("scale", item.scale).put("rotation", item.rotation)
+                        .put("locked", item.locked).put("caption", item.caption)
+                        .put("cropped", item.cropped).put("pageNumber", item.pageNumber))
+                }
+                boardArray.put(arr)
+            }
+            root.put("boards", boardArray).put("active", activeBoard)
+            runCatching { File(context.filesDir, "board_state.json").writeText(root.toString()) }
+        }
+    }
     Column(Modifier.fillMaxSize().background(Color(0xFF20252B)).padding(8.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
             Text("DIGITAL CLASSROOM BOARD", color = Color.White, style = MaterialTheme.typography.titleMedium)
