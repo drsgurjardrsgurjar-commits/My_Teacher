@@ -618,7 +618,7 @@ private fun DigitalClassroomBoard(teacherPoint: String = "Full body", teacherExp
                     onDragEnd = {
                         if (drawTool == "PEN" && activePoints.size > 1) strokes.add(BoardStroke(activePoints, selectedInkColor.copy(alpha = inkAlpha), inkWidth))
                         val start = shapeStart
-                        if (start != null && drawTool in listOf("LINE", "RECTANGLE", "CIRCLE", "TRIANGLE", "ARROW")) {
+                        if (start != null && drawTool in listOf("LINE", "DOTTED LINE", "UNDERLINE", "RECTANGLE", "CIRCLE", "TRIANGLE", "ARROW")) {
                             val end = shapeEnd ?: start
                             val left = minOf(start.x, end.x); val right = maxOf(start.x, end.x)
                             val top = minOf(start.y, end.y); val bottom = maxOf(start.y, end.y)
