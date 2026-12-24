@@ -25,7 +25,6 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import android.os.Bundle
-import android.content.pm.ActivityInfo
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -197,8 +196,7 @@ private fun animationForPoint(point: String): String = when (point) {
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
-        setContent { MaterialTheme { TeacherStudio() } }
+                setContent { MaterialTheme { TeacherStudio() } }
     }
 }
 
@@ -388,7 +386,7 @@ private fun BoardAssetView(asset: BoardAsset, pdfBitmaps: Map<String, List<Bitma
 }
 
 @Composable
-private fun DigitalClassroomBoard() {
+private fun DigitalClassroomBoard(teacherPoint: String = "Full body", teacherExpression: String = "Neutral", teacherAction: String? = null, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val boards = remember { mutableStateListOf(mutableStateListOf<BoardAsset>()) }
     var boardIndex by remember { mutableIntStateOf(0) }
@@ -505,7 +503,7 @@ private fun DigitalClassroomBoard() {
             runCatching { File(context.filesDir, "board_state.json").writeText(root.toString()) }
         }
     }
-    Column(Modifier.fillMaxSize().background(Color(0xFF20252B)).padding(8.dp)) {
+    Column(modifier.fillMaxWidth().wrapContentHeight().background(Color(0xFF20252B)).padding(8.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
             Text("DIGITAL CLASSROOM BOARD", color = Color.White, style = MaterialTheme.typography.titleMedium)
             Row {
@@ -534,7 +532,9 @@ private fun DigitalClassroomBoard() {
                 OutlinedButton(onClick = { snapshot(); assets.clear(); selectedId = null }) { Text("Reset") }
             }
         }
-        Box(Modifier.weight(1f).fillMaxWidth().background(Color(0xFFFDFDFD))) {
+        Row(Modifier.fillMaxWidth().aspectRatio(16f / 9f), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            TeacherModelPreview(teacherPoint, teacherExpression, teacherAction, Modifier.weight(0.38f).fillMaxHeight())
+            Box(Modifier.weight(0.62f).fillMaxHeight().background(Color(0xFFFDFDFD))) {
             pageAssets.forEach { asset ->
                 val isSelected = selectedId == asset.id
                 val w = if (asset.kind == BoardAssetKind.VIDEO) 220.dp else 240.dp
@@ -580,6 +580,7 @@ private fun DigitalClassroomBoard() {
                     val path = Path().apply { moveTo(stroke.points.first().x, stroke.points.first().y); stroke.points.drop(1).forEach { lineTo(it.x, it.y) } }
                     drawPath(path, stroke.color, style = Stroke(width = stroke.width))
                 }
+            }
             }
         }
         if (!fullScreen) {
@@ -648,63 +649,29 @@ private fun TeacherStudio() {
     var selectedPoint by remember { mutableStateOf("Full body") }
     var selectedExpression by remember { mutableStateOf("Neutral") }
     var selectedBodyLanguage by remember { mutableStateOf<String?>(null) }
-    var showBoard by remember { mutableStateOf(false) }
-
-    // Landscape workspace: fixed teacher camera on the left, controls or board on the right.
     Surface(Modifier.fillMaxSize(), color = Color(0xFF20252B)) {
-        Row(Modifier.fillMaxSize().padding(8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            TeacherModelPreview(
-                selectedPoint, selectedExpression, selectedBodyLanguage,
-                Modifier.weight(0.38f).fillMaxHeight()
-            )
-            if (showBoard) {
-                Box(Modifier.weight(0.62f).fillMaxHeight()) {
-                    DigitalClassroomBoard()
-                    TextButton(onClick = { showBoard = false }, modifier = Modifier.align(Alignment.TopStart)) {
-                        Text("← Teacher Controls", color = Color.White)
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("MY TEACHER — CLASSROOM", color = Color.White, style = MaterialTheme.typography.titleLarge)
+            Text("Portrait app • 16:9 classroom scene • Fixed camera", color = Color.LightGray)
+            DigitalClassroomBoard(selectedPoint, selectedExpression, selectedBodyLanguage)
+            Column(Modifier.fillMaxWidth().background(Color(0xFFF3F4F6), RoundedCornerShape(12.dp)).padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("3D TEACHER — 21 POINT SYSTEM", style = MaterialTheme.typography.titleMedium)
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    items(characterPoints) { point ->
+                        FilterChip(selected = selectedPoint == point, onClick = { selectedPoint = point; selectedBodyLanguage = null }, label = { Text(point) })
                     }
                 }
-            } else {
-                Column(
-                    Modifier.weight(0.62f).fillMaxHeight()
-                        .background(Color(0xFFF3F4F6), RoundedCornerShape(12.dp)).padding(10.dp)
-                ) {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                        Column {
-                            Text("MY TEACHER", style = MaterialTheme.typography.titleLarge)
-                            Text("Landscape Lesson Studio", style = MaterialTheme.typography.bodySmall)
-                        }
-                        Button(onClick = { showBoard = true }) { Text("Open Digital Board") }
+                Text("HUMAN BODY LANGUAGE", style = MaterialTheme.typography.labelLarge)
+                bodyLanguageActions.forEach { action ->
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        RadioButton(selected = selectedBodyLanguage == action, onClick = { selectedBodyLanguage = action })
+                        Text(action, Modifier.padding(start = 8.dp))
                     }
-                    LazyColumn(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        item { Text("3D TEACHER — 21 POINT SYSTEM", style = MaterialTheme.typography.labelLarge) }
-                        item {
-                            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                items(characterPoints) { point ->
-                                    FilterChip(selected = selectedPoint == point, onClick = {
-                                        selectedPoint = point
-                                        selectedBodyLanguage = null
-                                    }, label = { Text(point) })
-                                }
-                            }
-                        }
-                        item { Text("HUMAN BODY LANGUAGE", style = MaterialTheme.typography.labelLarge) }
-                        items(bodyLanguageActions) { action ->
-                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                RadioButton(selected = selectedBodyLanguage == action, onClick = { selectedBodyLanguage = action })
-                                Text(action, Modifier.padding(start = 8.dp))
-                            }
-                        }
-                        item { Text("FACE EXPRESSIONS", style = MaterialTheme.typography.labelLarge) }
-                        item {
-                            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                items(faceExpressions) { expression ->
-                                    FilterChip(selected = selectedExpression == expression, onClick = {
-                                        selectedExpression = expression
-                                    }, label = { Text(expression) })
-                                }
-                            }
-                        }
+                }
+                Text("FACE EXPRESSIONS", style = MaterialTheme.typography.labelLarge)
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    items(faceExpressions) { expression ->
+                        FilterChip(selected = selectedExpression == expression, onClick = { selectedExpression = expression }, label = { Text(expression) })
                     }
                 }
             }
