@@ -937,7 +937,6 @@ private fun DigitalClassroomBoard(teacherPoint: String = "Full body", teacherExp
                     textColorArgb=color.toArgb(),textBackgroundArgb=android.graphics.Color.TRANSPARENT))
             }
             // Common simplified human silhouette
-            circle(250f,82f, thirty = 0f)
             when (humanBodyChoice) {
                 "Human Body" -> {
                     circle(250f,82f,35f,35f,orange)
@@ -990,7 +989,7 @@ private fun DigitalClassroomBoard(teacherPoint: String = "Full body", teacherExp
                     line(listOf(Offset(250f,145f),Offset(325f,205f),Offset(355f,285f)),blue,5f)
                     line(listOf(Offset(250f,330f),Offset(205f,385f)),blue,6f)
                     line(listOf(Offset(250f,330f),Offset(295f,385f)),blue,6f)
-                    [140f,190f,240f,290f].forEach { y -> line(listOf(Offset(225f,y),Offset(275f,y)),red,3f) }
+                    listOf(140f,190f,240f,290f).forEach { y -> line(listOf(Offset(225f,y),Offset(275f,y)),red,3f) }
                     line(listOf(Offset(250f,115f),Offset(250f,330f)),red,4f)
                     label("Skull",300f,70f); label("Rib cage",300f,190f); label("Spine",100f,215f); label("Pelvis",290f,300f)
                 }
