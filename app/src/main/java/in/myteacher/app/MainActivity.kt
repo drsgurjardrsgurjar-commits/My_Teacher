@@ -429,6 +429,11 @@ private fun DigitalClassroomBoard() {
             }
         }
         if (!fullScreen) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                TextButton(onClick = { pageNumber = (pageNumber - 1).coerceAtLeast(0); selectedId = null }, enabled = pageNumber > 0) { Text("Previous Page") }
+                Text("Page " + (pageNumber + 1), color = Color.White)
+                TextButton(onClick = { pageNumber++; selectedId = null }) { Text("Next Page +") }
+            }
             LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 itemsIndexed(boards) { index, _ ->
                     FilterChip(selected = boardIndex == index, onClick = { boardIndex = index; selectedId = null }, label = { Text("Board ${index + 1}") })
