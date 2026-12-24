@@ -313,6 +313,26 @@ private enum class BoardAssetKind { IMAGE, VIDEO, PDF_PAGE, TEXT }
 
 private data class BoardStroke(val points: List<Offset>, val color: Color = Color.Black, val width: Float = 4f)
 
+// Distance from a pointer to a line segment, so erasing works even between sampled points.
+private fun distanceToSegment(point: Offset, start: Offset, end: Offset): Float {
+    val dx = end.x - start.x
+    val dy = end.y - start.y
+    val lengthSquared = dx * dx + dy * dy
+    if (lengthSquared <= 0.0001f) return (point - start).getDistance()
+    val projection = (((point.x - start.x) * dx + (point.y - start.y) * dy) / lengthSquared).coerceIn(0f, 1f)
+    val closest = Offset(start.x + projection * dx, start.y + projection * dy)
+    return (point - closest).getDistance()
+}
+
+private fun isStrokeHitByEraser(stroke: BoardStroke, pointer: Offset, radius: Float): Boolean {
+    if (stroke.points.isEmpty()) return false
+    val hitRadius = radius + stroke.width / 2f
+    if (stroke.points.size == 1) return (stroke.points.first() - pointer).getDistance() <= hitRadius
+    return stroke.points.zipWithNext().any { (start, end) ->
+        distanceToSegment(pointer, start, end) <= hitRadius
+    }
+}
+
 private data class BoardAsset(
     val id: String,
     val uri: Uri,
@@ -616,7 +636,7 @@ private fun DigitalClassroomBoard(teacherPoint: String = "Full body", teacherExp
                         val p = change.position
                         if (drawTool in listOf("PEN", "MARKER", "HIGHLIGHTER")) activePoints = activePoints + p
                         else if (drawTool in listOf("LINE", "DOTTED LINE", "UNDERLINE", "RECTANGLE", "CIRCLE", "TRIANGLE", "ARROW")) shapeEnd = p
-                        else if (drawTool == "ERASER") { val kept = strokes.filterNot { stroke -> stroke.points.any { (it - p).getDistance() < 24f } }; strokes.clear(); strokes.addAll(kept) }
+                        else if (drawTool == "ERASER") { val kept = strokes.filterNot { stroke -> isStrokeHitByEraser(stroke, p, 24f) }; strokes.clear(); strokes.addAll(kept) }
                         change.consume()
                     },
                     onDragEnd = {
