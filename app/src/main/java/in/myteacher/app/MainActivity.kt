@@ -41,6 +41,40 @@ private val characterPoints = listOf(
     "Turning", "Standing", "Sitting", "Walk to board", "Turn back"
 )
 
+private val bodyLanguageActions = listOf(
+    "दोनों हाथों से समझाना",
+    "एक हाथ से इशारा",
+    "उँगली से शब्द दिखाना",
+    "बोर्ड की तरफ देखना",
+    "विद्यार्थी की तरफ देखना",
+    "Camera की तरफ देखना",
+    "हाथ से गिनती करना",
+    "हथेली खोलकर समझाना",
+    "सिर हिलाना",
+    "सहमति दिखाना",
+    "सवाल पूछते समय रुकना",
+    "जवाब सुनने वाला भाव",
+    "बोर्ड पर लिखने का अभिनय",
+    "फोटो के हिस्से की तरफ इशारा",
+    "चलते हुए समझाना",
+    "बोलते समय प्राकृतिक शरीर की गति"
+)
+
+private fun animationForBodyLanguage(action: String): String = when (action) {
+    "दोनों हाथों से समझाना", "हथेली खोलकर समझाना" -> "Talk with gestures"
+    "एक हाथ से इशारा" -> "Point"
+    "उँगली से शब्द दिखाना", "फोटो के हिस्से की तरफ इशारा" -> "Point at the board"
+    "बोर्ड की तरफ देखना", "विद्यार्थी की तरफ देखना", "Camera की तरफ देखना" -> "Look around"
+    "हाथ से गिनती करना" -> "Coach: clap and point"
+    "सिर हिलाना" -> "Talk"
+    "सहमति दिखाना" -> "Thumbs up"
+    "सवाल पूछते समय रुकना", "जवाब सुनने वाला भाव" -> "Idle"
+    "बोर्ड पर लिखने का अभिनय" -> "Write on the board"
+    "चलते हुए समझाना" -> "Walk"
+    "बोलते समय प्राकृतिक शरीर की गति" -> "Talk with gestures"
+    else -> "Idle"
+}
+
 private val faceExpressions = listOf(
     "Neutral", "Tired", "Bored", "Shy", "Confused", "Smirk", "Flirty",
     "Happy", "Laugh", "Sad", "Crying", "Pain", "Angry", "Contempt",
@@ -105,7 +139,8 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun TeacherModelPreview(
     selectedPoint: String,
-    selectedExpression: String
+    selectedExpression: String,
+    selectedBodyLanguage: String?
 ) {
     val modelNode = remember { mutableStateOf<ModelNode?>(null) }
 
@@ -130,10 +165,12 @@ private fun TeacherModelPreview(
         }
     }
 
-    LaunchedEffect(modelNode.value, selectedPoint) {
+    LaunchedEffect(modelNode.value, selectedPoint, selectedBodyLanguage) {
         val node = modelNode.value ?: return@LaunchedEffect
         node.playingAnimations.clear()
-        if (selectedPoint != "Wrist movement") {
+        if (selectedBodyLanguage != null) {
+            node.playAnimation(animationForBodyLanguage(selectedBodyLanguage), loop = true)
+        } else if (selectedPoint != "Wrist movement") {
             when (selectedPoint) {
                 "Walk to board" -> {
                     node.playAnimation("Walk", loop = false)
@@ -212,6 +249,7 @@ private fun TeacherStudio() {
     var offsetY by remember { mutableFloatStateOf(0f) }
     var selectedPoint by remember { mutableStateOf("Full body") }
     var selectedExpression by remember { mutableStateOf("Neutral") }
+    var selectedBodyLanguage by remember { mutableStateOf<String?>(null) }
 
     val importPages = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenMultipleDocuments()
@@ -248,7 +286,7 @@ private fun TeacherStudio() {
 
             Spacer(Modifier.height(8.dp))
             Text("3D TEACHER — 21 POINT SYSTEM", style = MaterialTheme.typography.labelLarge)
-            TeacherModelPreview(selectedPoint, selectedExpression)
+            TeacherModelPreview(selectedPoint, selectedExpression, selectedBodyLanguage)
 
             LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 items(characterPoints) { point ->
@@ -257,6 +295,22 @@ private fun TeacherStudio() {
                         onClick = { selectedPoint = point },
                         label = { Text(point) }
                     )
+                }
+            }
+
+            Text("HUMAN BODY LANGUAGE", style = MaterialTheme.typography.labelLarge)
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                bodyLanguageActions.forEach { action ->
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        RadioButton(
+                            selected = selectedBodyLanguage == action,
+                            onClick = { selectedBodyLanguage = action }
+                        )
+                        Text(action, modifier = Modifier.padding(start = 8.dp))
+                    }
                 }
             }
 
