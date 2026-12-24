@@ -437,6 +437,13 @@ private fun DigitalClassroomBoard() {
                 }
                 if (boards.isEmpty()) boards.add(mutableStateListOf())
                 boardIndex = root.optInt("active", 0).coerceIn(0, boards.lastIndex)
+                val savedInk = root.optJSONArray("ink") ?: JSONArray()
+                for (si in 0 until savedInk.length()) {
+                    val strokeJson = savedInk.getJSONObject(si)
+                    val pts = strokeJson.optJSONArray("points") ?: JSONArray()
+                    val points = (0 until pts.length()).map { pi -> val p = pts.getJSONObject(pi); Offset(p.optDouble("x").toFloat(), p.optDouble("y").toFloat()) }
+                    if (points.size > 1) strokes.add(BoardStroke(points))
+                }
             }
         }
         restored = true
@@ -444,7 +451,7 @@ private fun DigitalClassroomBoard() {
 
     LaunchedEffect(boards, boardIndex, restored) {
         if (!restored) return@LaunchedEffect
-        snapshotFlow { boards.map { it.toList() } to boardIndex }.collect { (boardSnapshots, activeBoard) ->
+        snapshotFlow { Triple(boards.map { it.toList() }, boardIndex, strokes.toList()) }.collect { (boardSnapshots, activeBoard, inkSnapshots) ->
             delay(350)
             val root = JSONObject()
             val boardArray = JSONArray()
@@ -459,7 +466,13 @@ private fun DigitalClassroomBoard() {
                 }
                 boardArray.put(arr)
             }
-            root.put("boards", boardArray).put("active", activeBoard)
+            val inkArray = JSONArray()
+            inkSnapshots.forEach { stroke ->
+                val points = JSONArray()
+                stroke.points.forEach { point -> points.put(JSONObject().put("x", point.x).put("y", point.y)) }
+                inkArray.put(JSONObject().put("points", points))
+            }
+            root.put("boards", boardArray).put("active", activeBoard).put("ink", inkArray)
             runCatching { File(context.filesDir, "board_state.json").writeText(root.toString()) }
         }
     }
