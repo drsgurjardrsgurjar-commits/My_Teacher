@@ -872,6 +872,7 @@ private fun DigitalClassroomBoard(teacherPoint: String = "Full body", teacherExp
                 TextButton(onClick = { formulaDraft = ""; showFormulaDialog = true }) { Text("Formula Editor") }
                 TextButton(onClick = { showGeometryDialog = true }) { Text("Geometry Tools") }
                 TextButton(onClick = { graphSlopeDraft = "1"; graphInterceptDraft = "0"; showGraphDialog = true }) { Text("Graph Plotter") }
+                TextButton(onClick = { scienceChoice = "Atom"; showScienceDialog = true }) { Text("Science Diagrams") }
             }
             if (cropMode && selectedId != null) {
                 val cropIndex = assets.indexOfFirst { it.id == selectedId }
