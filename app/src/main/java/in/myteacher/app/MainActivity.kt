@@ -29,6 +29,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
@@ -48,7 +49,6 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.draw.border
 import kotlin.math.roundToInt
 import coil.compose.AsyncImage
 import io.github.sceneview.SceneView
@@ -284,7 +284,7 @@ private fun TeacherModelPreview(
                 visemeIndex = (visemeIndex + 1) % visemes.size
             }
             if (selectedPoint == "Eyebrow movement") {
-                val brow = (kotlin.math.sin((now - startedAt) / 360.0) * 0.22f + 0.28f)
+                val brow = (kotlin.math.sin((now - startedAt) / 360.0) * 0.22 + 0.28).toFloat()
                 frame[8] = brow
                 frame[9] = brow * 0.75f
                 frame[10] = brow * 0.75f
