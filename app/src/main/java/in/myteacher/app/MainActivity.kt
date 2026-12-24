@@ -495,13 +495,14 @@ private fun DigitalClassroomBoard(teacherPoint: String = "Full body", teacherExp
                             locked = item.optBoolean("locked"), caption = item.optString("caption"),
                             cropped = item.optBoolean("cropped"), cropLeft = item.optDouble("cropLeft", 0.0).toFloat(),
                             cropTop = item.optDouble("cropTop", 0.0).toFloat(), cropRight = item.optDouble("cropRight", 1.0).toFloat(),
-                            cropBottom = item.optDouble("cropBottom", 1.0).toFloat(), pageNumber = item.optInt("pageNumber")
+                            cropBottom = item.optDouble("cropBottom", 1.0).toFloat(), pageNumber = item.optInt("pageNumber"), groupId = item.optString("groupId").takeIf { it.isNotBlank() }
                         ))
                     }
                     boards.add(board)
                 }
                 if (boards.isEmpty()) boards.add(mutableStateListOf())
                 boardIndex = root.optInt("active", 0).coerceIn(0, boards.lastIndex)
+                pageNumber = root.optInt("activePage", 0).coerceAtLeast(0)
                 val savedInk = root.optJSONArray("ink") ?: JSONArray()
                 for (si in 0 until savedInk.length()) {
                     val strokeJson = savedInk.getJSONObject(si)
@@ -516,7 +517,8 @@ private fun DigitalClassroomBoard(teacherPoint: String = "Full body", teacherExp
 
     LaunchedEffect(boards, boardIndex, restored) {
         if (!restored) return@LaunchedEffect
-        snapshotFlow { Triple(boards.map { it.toList() }, boardIndex, strokes.toList()) }.collect { (boardSnapshots, activeBoard, inkSnapshots) ->
+        snapshotFlow { Pair(Triple(boards.map { it.toList() }, boardIndex, strokes.toList()), pageNumber) }.collect { (state, activePage) ->
+            val (boardSnapshots, activeBoard, inkSnapshots) = state
             delay(350)
             val root = JSONObject()
             val boardArray = JSONArray()
@@ -528,7 +530,7 @@ private fun DigitalClassroomBoard(teacherPoint: String = "Full body", teacherExp
                         .put("scale", item.scale).put("rotation", item.rotation)
                         .put("locked", item.locked).put("caption", item.caption)
                         .put("cropped", item.cropped).put("cropLeft", item.cropLeft).put("cropTop", item.cropTop)
-                        .put("cropRight", item.cropRight).put("cropBottom", item.cropBottom).put("pageNumber", item.pageNumber))
+                        .put("cropRight", item.cropRight).put("cropBottom", item.cropBottom).put("pageNumber", item.pageNumber).put("groupId", item.groupId ?: ""))
                 }
                 boardArray.put(arr)
             }
@@ -538,7 +540,7 @@ private fun DigitalClassroomBoard(teacherPoint: String = "Full body", teacherExp
                 stroke.points.forEach { point -> points.put(JSONObject().put("x", point.x).put("y", point.y)) }
                 inkArray.put(JSONObject().put("points", points).put("color", stroke.color.toArgb()).put("width", stroke.width))
             }
-            root.put("boards", boardArray).put("active", activeBoard).put("ink", inkArray)
+            root.put("boards", boardArray).put("active", activeBoard).put("activePage", activePage).put("ink", inkArray)
             runCatching { File(context.filesDir, "board_state.json").writeText(root.toString()) }
         }
     }
