@@ -44,13 +44,20 @@ private val characterPoints = listOf(
 private val faceExpressions = listOf(
     "Neutral", "Tired", "Bored", "Shy", "Confused", "Smirk", "Flirty",
     "Happy", "Laugh", "Sad", "Crying", "Pain", "Angry", "Contempt",
-    "Disgusted", "Surprised", "Fear", "Scream"
+    "Disgusted", "Surprised", "Fear", "Scream",
+    "Normal", "Serious", "Thinking", "Smiling", "Explaining", "Motivating"
 )
 
 // Target order verified from the original GLB mesh.extras.targetNames.
 private fun expressionWeights(expression: String): FloatArray {
     val w = FloatArray(34)
     when (expression) {
+        "Normal", "Neutral" -> { /* relaxed base face */ }
+        "Serious" -> { w[6] = .35f; w[7] = .35f; w[15] = .12f }
+        "Thinking" -> { w[8] = .45f; w[9] = .2f; w[10] = .2f; w[4] = .12f; w[5] = .12f }
+        "Smiling" -> { w[12] = .75f; w[4] = .1f; w[5] = .1f }
+        "Explaining" -> { w[12] = .28f; w[11] = .25f; w[29] = .18f }
+        "Motivating" -> { w[12] = .65f; w[8] = .3f; w[9] = .2f; w[10] = .2f }
         "Tired" -> { w[4] = .4f; w[5] = .4f; w[6] = .2f; w[7] = .2f }
         "Bored" -> { w[4] = .3f; w[5] = .3f; w[15] = .25f }
         "Shy" -> { w[4] = .25f; w[5] = .25f; w[12] = .25f; w[14] = .25f }
