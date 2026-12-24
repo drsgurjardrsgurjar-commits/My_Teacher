@@ -26,6 +26,45 @@ import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import io.github.sceneview.SceneView
 import io.github.sceneview.rememberModelInstance
+import io.github.sceneview.node.ModelNode
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+
+private val teacherActions = listOf(
+    "Idle", "Walk", "Talk with gestures", "Write on the board",
+    "Point at the board", "Wave", "Laugh", "Cry", "Clap", "Point",
+    "Sit down (chair)", "Sit idle (chair)", "Stand up (chair)",
+    "Turn left 90°", "Turn right 90°", "Full turn 360°"
+)
+
+private val faceExpressions = listOf(
+    "Neutral", "Tired", "Bored", "Confused", "Smirk", "Happy",
+    "Laugh", "Sad", "Crying", "Pain", "Angry", "Contempt",
+    "Disgusted", "Surprised", "Fear", "Scream"
+)
+
+// GLB morph-target order, read directly from The_Gentleman.glb.
+private fun expressionWeights(expression: String): FloatArray {
+    val w = FloatArray(34)
+    when (expression) {
+        "Tired" -> { w[4] = .45f; w[5] = .45f; w[6] = .25f; w[7] = .25f }
+        "Bored" -> { w[4] = .35f; w[5] = .35f; w[15] = .25f }
+        "Confused" -> { w[8] = .55f; w[6] = .25f; w[11] = .12f }
+        "Smirk" -> { w[12] = .65f; w[14] = .18f }
+        "Happy" -> { w[12] = .85f; w[4] = .18f; w[5] = .18f }
+        "Laugh" -> { w[12] = .9f; w[11] = .55f; w[4] = .5f; w[5] = .5f }
+        "Sad" -> { w[13] = .8f; w[8] = .55f }
+        "Crying" -> { w[13] = .9f; w[8] = .75f; w[4] = .35f; w[5] = .35f }
+        "Pain" -> { w[15] = .7f; w[4] = .65f; w[5] = .65f; w[6] = .5f; w[7] = .5f }
+        "Angry" -> { w[6] = .8f; w[7] = .8f; w[15] = .55f; w[4] = .25f; w[5] = .25f }
+        "Contempt" -> { w[12] = .25f; w[17] = .6f }
+        "Disgusted" -> { w[13] = .4f; w[17] = .75f; w[18] = .75f }
+        "Surprised" -> { w[2] = .8f; w[3] = .8f; w[8] = .55f; w[11] = .65f }
+        "Fear" -> { w[2] = .8f; w[3] = .8f; w[8] = .65f; w[16] = .45f }
+        "Scream" -> { w[2] = .6f; w[3] = .6f; w[11] = 1f; w[16] = .7f }
+    }
+    return w
+}
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -35,7 +74,11 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-private fun TeacherModelPreview() {
+private fun TeacherModelPreview(
+    selectedAction: String,
+    selectedExpression: String
+) {
+    val modelNode = remember { mutableStateOf<ModelNode?>(null) }
     Box(
         Modifier.fillMaxWidth().height(224.dp)
             .clip(RoundedCornerShape(16.dp))
@@ -48,11 +91,43 @@ private fun TeacherModelPreview() {
                 ModelNode(
                     modelInstance = teacher,
                     scaleToUnits = 1.0f,
-                    autoAnimate = true
+                    autoAnimate = false,
+                    apply = { modelNode.value = this }
                 )
             } else {
                 Text("Loading 3D teacher…", color = Color.White)
             }
+        }
+    }
+
+    LaunchedEffect(modelNode.value, selectedAction) {
+        modelNode.value?.let { node ->
+            node.playingAnimations.clear()
+            val loops = selectedAction in setOf(
+                "Idle", "Walk", "Talk with gestures", "Write on the board",
+                "Point at the board", "Sit idle (chair)"
+            )
+            node.playAnimation(selectedAction, loop = loops)
+        }
+    }
+
+    LaunchedEffect(modelNode.value, selectedExpression) {
+        val node = modelNode.value ?: return@LaunchedEffect
+        node.setMorphWeights(expressionWeights(selectedExpression), 0)
+    }
+
+    // Natural blinking uses the model's real left/right eyelid morph targets.
+    LaunchedEffect(modelNode.value, selectedExpression) {
+        val node = modelNode.value ?: return@LaunchedEffect
+        val base = expressionWeights(selectedExpression)
+        while (isActive) {
+            delay(2600)
+            val blink = base.copyOf()
+            blink[0] = 1f
+            blink[1] = 1f
+            node.setMorphWeights(blink, 0)
+            delay(130)
+            node.setMorphWeights(base, 0)
         }
     }
 }
@@ -65,6 +140,8 @@ private fun TeacherStudio() {
     var scale by remember { mutableFloatStateOf(1f) }
     var offsetX by remember { mutableFloatStateOf(0f) }
     var offsetY by remember { mutableFloatStateOf(0f) }
+    var selectedAction by remember { mutableStateOf("Idle") }
+    var selectedExpression by remember { mutableStateOf("Neutral") }
 
     val importPages = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenMultipleDocuments()
@@ -101,7 +178,29 @@ private fun TeacherStudio() {
             Spacer(Modifier.height(8.dp))
             Text("3D TEACHER", style = MaterialTheme.typography.labelLarge)
             Spacer(Modifier.height(4.dp))
-            TeacherModelPreview()
+            TeacherModelPreview(selectedAction, selectedExpression)
+
+            Text("BODY ACTION", style = MaterialTheme.typography.labelLarge)
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                itemsIndexed(teacherActions) { _, action ->
+                    FilterChip(
+                        selected = selectedAction == action,
+                        onClick = { selectedAction = action },
+                        label = { Text(action) }
+                    )
+                }
+            }
+            Text("FACE EXPRESSION", style = MaterialTheme.typography.labelLarge)
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                itemsIndexed(faceExpressions) { _, expression ->
+                    FilterChip(
+                        selected = selectedExpression == expression,
+                        onClick = { selectedExpression = expression },
+                        label = { Text(expression) }
+                    )
+                }
+            }
+
             Spacer(Modifier.height(8.dp))
             Text("LESSON BOARD", style = MaterialTheme.typography.labelLarge)
             Spacer(Modifier.height(4.dp))
@@ -171,12 +270,6 @@ private fun TeacherStudio() {
                     }
                 }
             }
-            Spacer(Modifier.height(6.dp))
-            Text(
-                "3D model preview and image-page board are integrated. Facial controls, body-action controls, PDF import, fixed camera and recording are not implemented yet.",
-                style = MaterialTheme.typography.bodySmall,
-                color = Color.DarkGray
-            )
         }
     }
 }
