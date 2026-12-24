@@ -454,6 +454,8 @@ private fun DigitalClassroomBoard(teacherPoint: String = "Full body", teacherExp
     var boardPanX by remember { mutableFloatStateOf(0f) }
     var boardPanY by remember { mutableFloatStateOf(0f) }
     var showTextDialog by remember { mutableStateOf(false) }
+    var showFormulaDialog by remember { mutableStateOf(false) }
+    var formulaDraft by remember { mutableStateOf("") }
     var textDraft by remember { mutableStateOf("") }
     var textSizeSp by remember { mutableFloatStateOf(22f) }
     var textColorArgb by remember { mutableIntStateOf(android.graphics.Color.BLACK) }
@@ -860,6 +862,7 @@ private fun DigitalClassroomBoard(teacherPoint: String = "Full body", teacherExp
                 TextButton(onClick = { selectedId?.let { id -> updateAsset(id) { it.copy(scale=(it.scale*1.15f).coerceAtMost(3f)) } } }, enabled = selectedId != null) { Text("Resize +") }
                 TextButton(onClick = { selectedId?.let { id -> updateAsset(id) { it.copy(scale=(it.scale/1.15f).coerceAtLeast(.35f)) } } }, enabled = selectedId != null) { Text("Resize −") }
                 TextButton(onClick = { selectedId?.let { id -> assets.firstOrNull { it.id == id && it.kind == BoardAssetKind.TEXT }?.let { textDraft = it.caption; textSizeSp = it.textSizeSp; textColorArgb = it.textColorArgb; textBackgroundArgb = it.textBackgroundArgb } }; showTextDialog=true }) { Text("Add / Edit Text") }
+                TextButton(onClick = { formulaDraft = ""; showFormulaDialog = true }) { Text("Formula Editor") }
             }
             if (cropMode && selectedId != null) {
                 val cropIndex = assets.indexOfFirst { it.id == selectedId }
@@ -887,6 +890,44 @@ private fun DigitalClassroomBoard(teacherPoint: String = "Full body", teacherExp
             }
         }
     }
+    if (showFormulaDialog) AlertDialog(
+        onDismissRequest = { showFormulaDialog = false },
+        title = { Text("Formula Editor") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(value = formulaDraft, onValueChange = { formulaDraft = it }, label = { Text("Equation / formula") }, minLines = 2)
+                Text("Quick insert")
+                val symbols = listOf("²", "³", "√", "π", "θ", "÷", "×", "±", "≤", "≥", "≠", "∠", "°", "∞", "∑", "Δ", "→", "∝")
+                symbols.chunked(6).forEach { rowSymbols ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        rowSymbols.forEach { symbol ->
+                            OutlinedButton(onClick = { formulaDraft += symbol }, contentPadding = PaddingValues(horizontal = 9.dp, vertical = 4.dp)) { Text(symbol) }
+                        }
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    OutlinedButton(onClick = { formulaDraft += " = " }) { Text("= equals") }
+                    OutlinedButton(onClick = { formulaDraft += " / " }) { Text("Fraction /") }
+                    OutlinedButton(onClick = { formulaDraft += " ( )" }) { Text("Brackets") }
+                }
+                Text("Formula board पर editable text item की तरह जुड़ेगा।", style = MaterialTheme.typography.bodySmall)
+            }
+        },
+        confirmButton = { TextButton(onClick = {
+            if (formulaDraft.isNotBlank()) {
+                snapshot()
+                val item = BoardAsset(java.util.UUID.randomUUID().toString(), Uri.EMPTY, BoardAssetKind.TEXT,
+                    x = 40f, y = 40f, caption = formulaDraft, pageNumber = pageNumber,
+                    textSizeSp = 28f, textColorArgb = android.graphics.Color.BLACK,
+                    textBackgroundArgb = android.graphics.Color.TRANSPARENT)
+                assets.add(item)
+                selectedId = item.id
+            }
+            showFormulaDialog = false
+        }) { Text("Insert on Board") } },
+        dismissButton = { TextButton(onClick = { showFormulaDialog = false }) { Text("Cancel") } }
+    )
+
     if (showTextDialog) AlertDialog(
         onDismissRequest = { showTextDialog=false },
         title = { Text("Board text") },
