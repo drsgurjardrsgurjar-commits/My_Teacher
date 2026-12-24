@@ -1,6 +1,28 @@
 package `in`.myteacher.app
 
 import android.net.Uri
+import android.graphics.Bitmap
+import android.graphics.pdf.PdfRenderer
+import android.os.ParcelFileDescriptor
+import android.widget.VideoView
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Slider
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedButton
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -15,6 +37,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -277,161 +300,240 @@ private fun TeacherModelPreview(
     }
 }
 
+private enum class BoardAssetKind { IMAGE, VIDEO, PDF_PAGE }
+
+private data class BoardAsset(
+    val id: String,
+    val uri: Uri,
+    val kind: BoardAssetKind,
+    val pdfPage: Int = 0,
+    val x: Float = 0f,
+    val y: Float = 0f,
+    val scale: Float = 1f,
+    val rotation: Float = 0f,
+    val locked: Boolean = false,
+    val caption: String = ""
+)
+
+private fun renderPdfPages(context: android.content.Context, uri: Uri): List<Bitmap> {
+    val fd = context.contentResolver.openFileDescriptor(uri, "r") ?: return emptyList()
+    fd.use { parcel ->
+        PdfRenderer(parcel).use { renderer ->
+            val result = mutableListOf<Bitmap>()
+            for (index in 0 until renderer.pageCount) {
+                renderer.openPage(index).use { page ->
+                    val width = 1400
+                    val height = (width.toFloat() * page.height / page.width).toInt().coerceAtLeast(1)
+                    val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+                    page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                    result.add(bitmap)
+                }
+            }
+            return result
+        }
+    }
+}
+
+@Composable
+private fun BoardAssetView(asset: BoardAsset, pdfBitmaps: Map<String, List<Bitmap>>, modifier: Modifier = Modifier) {
+    when (asset.kind) {
+        BoardAssetKind.IMAGE -> AsyncImage(asset.uri, asset.caption, modifier, contentScale = ContentScale.Fit)
+        BoardAssetKind.VIDEO -> AndroidView(
+            factory = { context -> VideoView(context).apply { setVideoURI(asset.uri); setOnPreparedListener { it.isLooping = true; start() } } },
+            modifier = modifier
+        )
+        BoardAssetKind.PDF_PAGE -> {
+            val bitmap = pdfBitmaps[asset.uri.toString()]?.getOrNull(asset.pdfPage)
+            if (bitmap != null) androidx.compose.foundation.Image(bitmap.asImageBitmap(), asset.caption, modifier, contentScale = ContentScale.Fit)
+                else Box(modifier, contentAlignment = Alignment.Center) { Text("PDF page loading…") }
+        }
+    }
+}
+
+@Composable
+private fun DigitalClassroomBoard() {
+    val context = LocalContext.current
+    val boards = remember { mutableStateListOf(mutableStateListOf<BoardAsset>()) }
+    var boardIndex by remember { mutableIntStateOf(0) }
+    val assets = boards[boardIndex]
+    val pdfBitmaps = remember { mutableStateMapOf<String, List<Bitmap>>() }
+    var selectedId by remember { mutableStateOf<String?>(null) }
+    var fullScreen by remember { mutableStateOf(false) }
+    var showTextDialog by remember { mutableStateOf(false) }
+    var textDraft by remember { mutableStateOf("") }
+    var cropMode by remember { mutableStateOf(false) }
+    val undo = remember { mutableStateListOf<List<BoardAsset>>() }
+    val redo = remember { mutableStateListOf<List<BoardAsset>>() }
+
+    fun snapshot() { undo.add(assets.toList()); if (undo.size > 40) undo.removeAt(0); redo.clear() }
+    fun updateAsset(id: String, transform: (BoardAsset) -> BoardAsset) {
+        val index = assets.indexOfFirst { it.id == id }
+        if (index >= 0 && !assets[index].locked) { snapshot(); assets[index] = transform(assets[index]) }
+    }
+    fun addAsset(uri: Uri, kind: BoardAssetKind) {
+        snapshot()
+        if (kind == BoardAssetKind.PDF_PAGE) {
+            val key = uri.toString()
+            val rendered = runCatching { renderPdfPages(context, uri) }.getOrDefault(emptyList())
+            pdfBitmaps[key] = rendered
+            rendered.indices.forEach { page ->
+                assets.add(BoardAsset(java.util.UUID.randomUUID().toString(), uri, kind, page, caption = "PDF page ${page + 1}"))
+            }
+        } else assets.add(BoardAsset(java.util.UUID.randomUUID().toString(), uri, kind, caption = kind.name))
+        selectedId = assets.lastOrNull()?.id
+    }
+
+    val importMedia = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        uris.forEach { uri ->
+            runCatching { context.contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+            val mime = context.contentResolver.getType(uri).orEmpty()
+            when {
+                mime.startsWith("image/") -> addAsset(uri, BoardAssetKind.IMAGE)
+                mime.startsWith("video/") -> addAsset(uri, BoardAssetKind.VIDEO)
+                mime == "application/pdf" -> addAsset(uri, BoardAssetKind.PDF_PAGE)
+            }
+        }
+    }
+
+    LaunchedEffect(assets.size, boardIndex) {
+        val file = File(context.filesDir, "board_state.json")
+        val root = JSONObject()
+        val boardArray = JSONArray()
+        boards.forEach { board ->
+            val arr = JSONArray()
+            board.forEach { item ->
+                arr.put(JSONObject().put("uri", item.uri.toString()).put("kind", item.kind.name)
+                    .put("page", item.pdfPage).put("x", item.x).put("y", item.y)
+                    .put("scale", item.scale).put("rotation", item.rotation)
+                    .put("locked", item.locked).put("caption", item.caption))
+            }
+            boardArray.put(arr)
+        }
+        root.put("boards", boardArray).put("active", boardIndex)
+        runCatching { file.writeText(root.toString()) }
+    }
+
+    Column(Modifier.fillMaxSize().background(Color(0xFF20252B)).padding(8.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+            Text("DIGITAL CLASSROOM BOARD", color = Color.White, style = MaterialTheme.typography.titleMedium)
+            Row {
+                TextButton(onClick = { fullScreen = !fullScreen }) { Text(if (fullScreen) "Exit full" else "Fullscreen") }
+                TextButton(onClick = { boards.add(mutableStateListOf()); boardIndex = boards.lastIndex; selectedId = null }) { Text("+ Board") }
+            }
+        }
+        if (!fullScreen) {
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                itemsIndexed(boards) { index, _ ->
+                    FilterChip(selected = boardIndex == index, onClick = { boardIndex = index; selectedId = null }, label = { Text("Board ${index + 1}") })
+                }
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                Button(onClick = { importMedia.launch(arrayOf("image/*", "video/*", "application/pdf")) }) { Text("Add image/video/PDF") }
+                OutlinedButton(onClick = { if (undo.isNotEmpty()) { redo.add(assets.toList()); val old = undo.removeAt(undo.lastIndex); assets.clear(); assets.addAll(old) } }, enabled = undo.isNotEmpty()) { Text("Undo") }
+                OutlinedButton(onClick = { if (redo.isNotEmpty()) { undo.add(assets.toList()); val next = redo.removeAt(redo.lastIndex); assets.clear(); assets.addAll(next) } }, enabled = redo.isNotEmpty()) { Text("Redo") }
+                OutlinedButton(onClick = { snapshot(); assets.clear(); selectedId = null }) { Text("Reset") }
+            }
+        }
+        Box(Modifier.weight(1f).fillMaxWidth().background(Color(0xFFFDFDFD))) {
+            assets.forEach { asset ->
+                val isSelected = selectedId == asset.id
+                val w = if (asset.kind == BoardAssetKind.VIDEO) 220.dp else 240.dp
+                val h = if (asset.kind == BoardAssetKind.VIDEO) 140.dp else 180.dp
+                Box(
+                    Modifier.offset { IntOffset(asset.x.roundToInt(), asset.y.roundToInt()) }
+                        .size(w * asset.scale, h * asset.scale)
+                        .graphicsLayer { rotationZ = asset.rotation }
+                        .then(if (isSelected) Modifier.border(2.dp, Color(0xFF1976D2)) else Modifier)
+                        .pointerInput(asset.id, asset.locked) {
+                            detectDragGestures { change, drag ->
+                                change.consume()
+                                if (!asset.locked) {
+                                    val idx = assets.indexOfFirst { it.id == asset.id }
+                                    if (idx >= 0) assets[idx] = assets[idx].copy(x = assets[idx].x + drag.x, y = assets[idx].y + drag.y)
+                                }
+                            }
+                        }
+                        .clickable { selectedId = asset.id }
+                ) {
+                    BoardAssetView(asset, pdfBitmaps, Modifier.fillMaxSize())
+                    if (isSelected) Text("Selected", Modifier.align(Alignment.TopStart).background(Color(0xAA1976D2)).padding(3.dp), color = Color.White, fontSize = 10.sp)
+                }
+            }
+            if (assets.isEmpty()) Text("यहाँ Image, Video या PDF जोड़ें", Modifier.align(Alignment.Center), color = Color.DarkGray)
+        }
+        if (!fullScreen) {
+            Text("Page/Items: ${assets.size}  •  Board ${boardIndex + 1}", color = Color.White)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                TextButton(onClick = { selectedId?.let { id -> updateAsset(id) { it.copy(locked = !it.locked) } }; selectedId?.let { id -> val i=assets.indexOfFirst { it.id==id }; if(i>=0) assets[i]=assets[i].copy(locked=!assets[i].locked) } }, enabled = selectedId != null) { Text("Lock") }
+                TextButton(onClick = { selectedId?.let { id -> val a=assets.firstOrNull { it.id==id }; if(a!=null){ snapshot(); assets.add(a.copy(id=java.util.UUID.randomUUID().toString(),x=a.x+24f,y=a.y+24f,locked=false)) } } }, enabled = selectedId != null) { Text("Duplicate") }
+                TextButton(onClick = { selectedId?.let { id -> snapshot(); assets.removeAll { it.id==id }; selectedId=null } }, enabled = selectedId != null) { Text("Delete") }
+                TextButton(onClick = { selectedId?.let { id -> updateAsset(id) { it.copy(rotation=it.rotation+90f) } } }, enabled = selectedId != null) { Text("Rotate") }
+                TextButton(onClick = { selectedId?.let { id -> updateAsset(id) { it.copy(scale=(it.scale*1.15f).coerceAtMost(3f)) } } }, enabled = selectedId != null) { Text("Resize +") }
+                TextButton(onClick = { selectedId?.let { id -> updateAsset(id) { it.copy(scale=(it.scale/1.15f).coerceAtLeast(.35f)) } } }, enabled = selectedId != null) { Text("Resize −") }
+                TextButton(onClick = { showTextDialog=true }, enabled = selectedId != null) { Text("Write") }
+            }
+            if (selectedId != null) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TextButton(onClick = { cropMode = !cropMode }) { Text(if (cropMode) "Crop mode ON" else "Crop") }
+                    Text("Selected item: ${assets.indexOfFirst { it.id == selectedId } + 1}", color = Color.White)
+                }
+            }
+        }
+    }
+    if (showTextDialog) AlertDialog(
+        onDismissRequest = { showTextDialog=false },
+        title = { Text("Board text") },
+        text = { OutlinedTextField(textDraft, { textDraft=it }, label={ Text("Text") }) },
+        confirmButton = { TextButton(onClick = {
+            selectedId?.let { id -> val i=assets.indexOfFirst { it.id==id }; if(i>=0){ snapshot(); assets[i]=assets[i].copy(caption=textDraft) } }
+            textDraft=""; showTextDialog=false
+        }) { Text("Save") } },
+        dismissButton = { TextButton(onClick={showTextDialog=false}) { Text("Cancel") } }
+    )
+}
+
 @Composable
 private fun TeacherStudio() {
-    val context = LocalContext.current
-    val pages = remember { mutableStateListOf<Uri>() }
-    var selectedPage by remember { mutableIntStateOf(0) }
-    var scale by remember { mutableFloatStateOf(1f) }
-    var offsetX by remember { mutableFloatStateOf(0f) }
-    var offsetY by remember { mutableFloatStateOf(0f) }
     var selectedPoint by remember { mutableStateOf("Full body") }
     var selectedExpression by remember { mutableStateOf("Neutral") }
     var selectedBodyLanguage by remember { mutableStateOf<String?>(null) }
-
-    val importPages = rememberLauncherForActivityResult(
-        ActivityResultContracts.OpenMultipleDocuments()
-    ) { picked ->
-        picked.forEach { uri ->
-            runCatching {
-                context.contentResolver.takePersistableUriPermission(
-                    uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION
-                )
-            }
-            if (!pages.contains(uri)) pages.add(uri)
-        }
-        if (pages.isNotEmpty()) selectedPage = pages.lastIndex
-        scale = 1f
-        offsetX = 0f
-        offsetY = 0f
-    }
-
+    var showBoard by remember { mutableStateOf(false) }
     Surface(Modifier.fillMaxSize(), color = Color(0xFFF3F4F6)) {
-        Column(Modifier.fillMaxSize().padding(12.dp)) {
-            Row(
-                Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Column {
-                    Text("MY TEACHER", style = MaterialTheme.typography.titleLarge)
-                    Text("Lesson studio", style = MaterialTheme.typography.bodySmall)
-                }
-                Button(onClick = { importPages.launch(arrayOf("image/*")) }) {
-                    Text("Add pages")
-                }
+        if (showBoard) {
+            Column(Modifier.fillMaxSize()) {
+                TextButton(onClick = { showBoard = false }) { Text("← Back to Classroom") }
+                DigitalClassroomBoard()
             }
-
-            Spacer(Modifier.height(8.dp))
-            Text("3D TEACHER — 21 POINT SYSTEM", style = MaterialTheme.typography.labelLarge)
-            TeacherModelPreview(selectedPoint, selectedExpression, selectedBodyLanguage)
-
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                items(characterPoints) { point ->
-                    FilterChip(
-                        selected = selectedPoint == point,
-                        onClick = { selectedPoint = point; selectedBodyLanguage = null },
-                        label = { Text(point) }
-                    )
+        } else {
+            Column(Modifier.fillMaxSize().padding(12.dp)) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Column { Text("MY TEACHER", style = MaterialTheme.typography.titleLarge); Text("Lesson studio", style = MaterialTheme.typography.bodySmall) }
+                    Button(onClick = { showBoard = true }) { Text("Open Digital Board") }
                 }
-            }
-
-            Text("HUMAN BODY LANGUAGE", style = MaterialTheme.typography.labelLarge)
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                bodyLanguageActions.forEach { action ->
-                    Row(
-                        Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        RadioButton(
-                            selected = selectedBodyLanguage == action,
-                            onClick = { selectedBodyLanguage = action }
-                        )
-                        Text(action, modifier = Modifier.padding(start = 8.dp))
+                Spacer(Modifier.height(8.dp))
+                Text("3D TEACHER — 21 POINT SYSTEM", style = MaterialTheme.typography.labelLarge)
+                TeacherModelPreview(selectedPoint, selectedExpression, selectedBodyLanguage)
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    items(characterPoints) { point ->
+                        FilterChip(selected = selectedPoint == point, onClick = { selectedPoint=point; selectedBodyLanguage=null }, label={ Text(point) })
                     }
                 }
-            }
-
-            Text("FACE EXPRESSIONS", style = MaterialTheme.typography.labelLarge)
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                items(faceExpressions) { expression ->
-                    FilterChip(
-                        selected = selectedExpression == expression,
-                        onClick = { selectedExpression = expression },
-                        label = { Text(expression) }
-                    )
-                }
-            }
-
-            Spacer(Modifier.height(8.dp))
-            Text("LESSON BOARD", style = MaterialTheme.typography.labelLarge)
-            Spacer(Modifier.height(4.dp))
-            Box(
-                Modifier.weight(1f).fillMaxWidth().clip(RoundedCornerShape(18.dp))
-                    .background(Color(0xFF20252B)),
-                contentAlignment = Alignment.Center
-            ) {
-                if (pages.isEmpty()) {
-                    Text(
-                        "Add lesson photos to show them on the board.",
-                        color = Color.White,
-                        modifier = Modifier.padding(24.dp)
-                    )
-                } else {
-                    AsyncImage(
-                        model = pages[selectedPage],
-                        contentDescription = "Lesson page ${selectedPage + 1}",
-                        modifier = Modifier.fillMaxSize().graphicsLayer {
-                            scaleX = scale
-                            scaleY = scale
-                            translationX = offsetX
-                            translationY = offsetY
-                        }.pointerInput(selectedPage) {
-                            detectTransformGestures { _, pan, zoom, _ ->
-                                scale = (scale * zoom).coerceIn(0.5f, 5f)
-                                offsetX += pan.x
-                                offsetY += pan.y
-                            }
-                        },
-                        contentScale = ContentScale.Fit
-                    )
-                }
-            }
-
-            Spacer(Modifier.height(8.dp))
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text("Pages: ${pages.size}")
-                Text(if (pages.isEmpty()) "No page selected" else "Page ${selectedPage + 1}")
-            }
-            Spacer(Modifier.height(6.dp))
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                itemsIndexed(pages) { index, uri ->
-                    Card(
-                        onClick = {
-                            selectedPage = index
-                            scale = 1f
-                            offsetX = 0f
-                            offsetY = 0f
-                        },
-                        modifier = Modifier.size(width = 92.dp, height = 74.dp)
-                    ) {
-                        Box(Modifier.fillMaxSize()) {
-                            AsyncImage(
-                                uri,
-                                "Page ${index + 1}",
-                                Modifier.fillMaxSize(),
-                                contentScale = ContentScale.Crop
-                            )
-                            Text(
-                                "${index + 1}",
-                                Modifier.align(Alignment.BottomEnd)
-                                    .background(Color.Black.copy(alpha = 0.7f))
-                                    .padding(horizontal = 6.dp, vertical = 2.dp),
-                                color = Color.White
-                            )
+                Text("HUMAN BODY LANGUAGE", style = MaterialTheme.typography.labelLarge)
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    bodyLanguageActions.forEach { action ->
+                        Row(Modifier.fillMaxWidth(), verticalAlignment=Alignment.CenterVertically) {
+                            RadioButton(selected=selectedBodyLanguage==action,onClick={selectedBodyLanguage=action})
+                            Text(action,Modifier.padding(start=8.dp))
                         }
                     }
                 }
+                Text("FACE EXPRESSIONS", style = MaterialTheme.typography.labelLarge)
+                LazyRow(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+                    items(faceExpressions) { expression ->
+                        FilterChip(selected=selectedExpression==expression,onClick={selectedExpression=expression},label={Text(expression)})
+                    }
+                }
+                Button(onClick={showBoard=true}, modifier=Modifier.fillMaxWidth()) { Text("Open Digital Classroom Board") }
             }
         }
     }
