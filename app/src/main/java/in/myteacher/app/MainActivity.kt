@@ -457,6 +457,8 @@ private fun DigitalClassroomBoard(teacherPoint: String = "Full body", teacherExp
     var showFormulaDialog by remember { mutableStateOf(false) }
     var showGeometryDialog by remember { mutableStateOf(false) }
     var showGraphDialog by remember { mutableStateOf(false) }
+    var showScienceDialog by remember { mutableStateOf(false) }
+    var scienceChoice by remember { mutableStateOf("Atom") }
     var graphSlopeDraft by remember { mutableStateOf("1") }
     var graphInterceptDraft by remember { mutableStateOf("0") }
     var geometryChoice by remember { mutableStateOf("Triangle (ABC)") }
@@ -897,6 +899,97 @@ private fun DigitalClassroomBoard(teacherPoint: String = "Full body", teacherExp
             }
         }
     }
+    if (showScienceDialog) AlertDialog(
+        onDismissRequest = { showScienceDialog = false },
+        title = { Text("Science Diagram Library") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                listOf("Atom", "Plant Cell", "Water Cycle", "Electric Circuit").forEach { option ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        RadioButton(selected = scienceChoice == option, onClick = { scienceChoice = option })
+                        Text(option)
+                    }
+                }
+                Text("Diagram current board page पर editable ink और labels के रूप में जुड़ेगा।", style = MaterialTheme.typography.bodySmall)
+            }
+        },
+        confirmButton = { TextButton(onClick = {
+            snapshotInk()
+            snapshot()
+            val blue = Color(0xFF1565C0)
+            val green = Color(0xFF2E7D32)
+            val red = Color(0xFFD32F2F)
+            val orange = Color(0xFFEF6C00)
+            fun line(points: List<Offset>, color: Color = blue, width: Float = 4f) {
+                if (points.size > 1) strokes.add(BoardStroke(points, color, width, pageNumber))
+            }
+            fun circle(cx: Float, cy: Float, rx: Float, ry: Float = rx, color: Color = blue) {
+                val pts = (0..72).map { n ->
+                    val a = n * 2.0 * Math.PI / 72.0
+                    Offset(cx + rx * kotlin.math.cos(a).toFloat(), cy + ry * kotlin.math.sin(a).toFloat())
+                }
+                line(pts, color)
+            }
+            fun label(value: String, x: Float, y: Float, color: Color = Color.Black) {
+                assets.add(BoardAsset(java.util.UUID.randomUUID().toString(), Uri.EMPTY, BoardAssetKind.TEXT,
+                    x=x, y=y, caption=value, pageNumber=pageNumber, textSizeSp=17f,
+                    textColorArgb=color.toArgb(), textBackgroundArgb=android.graphics.Color.TRANSPARENT))
+            }
+            when (scienceChoice) {
+                "Atom" -> {
+                    circle(245f, 205f, 18f, 18f, red)
+                    listOf(0.0, Math.PI/3.0, -Math.PI/3.0).forEach { angle ->
+                        val pts=(0..100).map { n ->
+                            val t=n*2.0*Math.PI/100.0
+                            val x=105f*kotlin.math.cos(t).toFloat()
+                            val y=45f*kotlin.math.sin(t).toFloat()
+                            Offset(245f+x*kotlin.math.cos(angle).toFloat()-y*kotlin.math.sin(angle).toFloat(),
+                                205f+x*kotlin.math.sin(angle).toFloat()+y*kotlin.math.cos(angle).toFloat())
+                        }
+                        line(pts, blue, 3f)
+                    }
+                    circle(245f,160f,6f,6f,green); circle(140f,205f,6f,6f,green); circle(350f,205f,6f,6f,green)
+                    label("Nucleus",270f,190f); label("Electron",365f,190f); label("Electron shells",90f,275f)
+                }
+                "Plant Cell" -> {
+                    line(listOf(Offset(100f,85f),Offset(390f,85f),Offset(420f,120f),Offset(420f,300f),Offset(390f,335f),Offset(100f,335f),Offset(70f,300f),Offset(70f,120f),Offset(100f,85f)), green, 6f)
+                    line(listOf(Offset(112f,110f),Offset(380f,110f),Offset(395f,130f),Offset(395f,290f),Offset(380f,310f),Offset(112f,310f),Offset(95f,290f),Offset(95f,130f),Offset(112f,110f)), blue, 3f)
+                    circle(165f,185f,35f,30f,red)
+                    circle(165f,185f,9f,9f,orange)
+                    line(listOf(Offset(220f,135f),Offset(340f,135f),Offset(365f,165f),Offset(340f,265f),Offset(220f,265f),Offset(195f,235f),Offset(220f,135f)), blue, 3f)
+                    listOf(Offset(270f,105f),Offset(330f,295f),Offset(120f,265f)).forEach { p -> circle(p.x,p.y,13f,9f,green) }
+                    label("Cell wall",75f,45f,green); label("Nucleus",115f,225f,red); label("Vacuole",270f,205f); label("Chloroplast",330f,315f,green)
+                }
+                "Water Cycle" -> {
+                    circle(105f,105f,32f,32f,orange)
+                    val cloud = listOf(Offset(235f,125f),Offset(275f,100f),Offset(315f,125f),Offset(350f,125f))
+                    cloud.forEach { circle(it.x,it.y,25f,19f,blue) }
+                    line(listOf(Offset(210f,140f),Offset(365f,140f)),blue,4f)
+                    for (x in listOf(250f,290f,330f)) line(listOf(Offset(x,165f),Offset(x-10f,205f)),blue,3f)
+                    line(listOf(Offset(70f,300f),Offset(420f,300f)),green,5f)
+                    line(listOf(Offset(120f,285f),Offset(150f,240f),Offset(180f,200f),Offset(210f,165f)),red,4f)
+                    line(listOf(Offset(390f,155f),Offset(410f,205f),Offset(390f,260f),Offset(350f,285f)),blue,4f)
+                    label("Sun",75f,55f,orange); label("Condensation",250f,55f); label("Precipitation",335f,215f,blue)
+                    label("Evaporation",115f,205f,red); label("Collection",205f,310f,green)
+                }
+                else -> {
+                    line(listOf(Offset(95f,130f),Offset(95f,260f),Offset(160f,260f)),blue,4f)
+                    line(listOf(Offset(160f,130f),Offset(160f,260f)),red,5f)
+                    line(listOf(Offset(95f,170f),Offset(160f,170f)),red,5f)
+                    line(listOf(Offset(160f,195f),Offset(225f,195f),Offset(245f,175f),Offset(265f,215f),Offset(285f,175f),Offset(305f,215f),Offset(325f,195f),Offset(365f,195f)),blue,4f)
+                    circle(385f,195f,30f,30f,orange)
+                    line(listOf(Offset(365f,195f),Offset(415f,195f)),orange,3f)
+                    line(listOf(Offset(385f,165f),Offset(385f,225f)),orange,3f)
+                    label("Battery",85f,95f,red); label("Resistor",240f,135f); label("Bulb",365f,235f,orange)
+                    label("+",105f,175f,Color.Black); label("−",135f,220f,Color.Black)
+                }
+            }
+            selectedId = assets.lastOrNull()?.id
+            showScienceDialog = false
+        }) { Text("Insert Diagram") } },
+        dismissButton = { TextButton(onClick = { showScienceDialog = false }) { Text("Cancel") } }
+    )
+
     if (showGraphDialog) AlertDialog(
         onDismissRequest = { showGraphDialog = false },
         title = { Text("Linear Graph Plotter") },
