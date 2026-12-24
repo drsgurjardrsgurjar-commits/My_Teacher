@@ -311,7 +311,7 @@ private fun TeacherModelPreview(
 
 private enum class BoardAssetKind { IMAGE, VIDEO, PDF_PAGE, TEXT }
 
-private data class BoardStroke(val points: List<Offset>, val color: Color = Color.Black, val width: Float = 4f)
+private data class BoardStroke(val points: List<Offset>, val color: Color = Color.Black, val width: Float = 4f, val pageNumber: Int = 0)
 
 // Distance from a pointer to a line segment, so erasing works even between sampled points.
 private fun distanceToSegment(point: Offset, start: Offset, end: Offset): Float {
@@ -514,7 +514,7 @@ private fun DigitalClassroomBoard(teacherPoint: String = "Full body", teacherExp
                     val strokeJson = savedInk.getJSONObject(si)
                     val pts = strokeJson.optJSONArray("points") ?: JSONArray()
                     val points = (0 until pts.length()).map { pi -> val p = pts.getJSONObject(pi); Offset(p.optDouble("x").toFloat(), p.optDouble("y").toFloat()) }
-                    if (points.size > 1) strokes.add(BoardStroke(points, Color(strokeJson.optInt("color", android.graphics.Color.BLACK)), strokeJson.optDouble("width", 4.0).toFloat()))
+                    if (points.size > 1) strokes.add(BoardStroke(points, Color(strokeJson.optInt("color", android.graphics.Color.BLACK)), strokeJson.optDouble("width", 4.0).toFloat(), strokeJson.optInt("pageNumber", 0)))
                 }
             }
         }
@@ -544,7 +544,7 @@ private fun DigitalClassroomBoard(teacherPoint: String = "Full body", teacherExp
             inkSnapshots.forEach { stroke ->
                 val points = JSONArray()
                 stroke.points.forEach { point -> points.put(JSONObject().put("x", point.x).put("y", point.y)) }
-                inkArray.put(JSONObject().put("points", points).put("color", stroke.color.toArgb()).put("width", stroke.width))
+                inkArray.put(JSONObject().put("points", points).put("color", stroke.color.toArgb()).put("width", stroke.width).put("pageNumber", stroke.pageNumber))
             }
             root.put("boards", boardArray).put("active", activeBoard).put("activePage", activePage).put("ink", inkArray)
             runCatching { File(context.filesDir, "board_state.json").writeText(root.toString()) }
@@ -574,7 +574,7 @@ private fun DigitalClassroomBoard(teacherPoint: String = "Full body", teacherExp
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                     items(listOf("SELECT", "PAN", "PEN", "MARKER", "HIGHLIGHTER", "ERASER", "FULL ERASER", "LINE", "DOTTED LINE", "UNDERLINE", "RECTANGLE", "CIRCLE", "TRIANGLE", "ARROW")) { tool ->
                         FilterChip(selected = drawTool == tool, onClick = {
-                            if (tool == "FULL ERASER") { snapshotInk(); strokes.clear(); activePoints = emptyList(); drawTool = "SELECT" }
+                            if (tool == "FULL ERASER") { snapshotInk(); strokes.removeAll { it.pageNumber == pageNumber }; activePoints = emptyList(); drawTool = "SELECT" }
                             else drawTool = tool
                         }, label = { Text(tool) })
                     }
@@ -600,7 +600,7 @@ private fun DigitalClassroomBoard(teacherPoint: String = "Full body", teacherExp
                 OutlinedButton(onClick = { boardZoom = 1f; boardPanX = 0f; boardPanY = 0f; drawTool = "SELECT" }) { Text("Reset View") }
                 OutlinedButton(onClick = { drawTool = if (drawTool == "PEN") "SELECT" else "PEN" }) { Text(if (drawTool == "PEN") "Pen ON" else "Pen") }
                 OutlinedButton(onClick = { drawTool = if (drawTool == "ERASER") "SELECT" else "ERASER" }) { Text(if (drawTool == "ERASER") "Eraser ON" else "Eraser") }
-                OutlinedButton(onClick = { snapshotInk(); strokes.clear(); activePoints = emptyList() }) { Text("Clear Ink") }
+                OutlinedButton(onClick = { snapshotInk(); strokes.removeAll { it.pageNumber == pageNumber }; activePoints = emptyList() }) { Text("Clear Ink") }
                 OutlinedButton(onClick = { undoInk() }, enabled = inkUndo.isNotEmpty()) { Text("Undo Ink") }
                 OutlinedButton(onClick = { redoInk() }, enabled = inkRedo.isNotEmpty()) { Text("Redo Ink") }
                 OutlinedButton(onClick = { if (undo.isNotEmpty()) { redo.add(assets.toList()); val old = undo.removeAt(undo.lastIndex); assets.clear(); assets.addAll(old) } }, enabled = undo.isNotEmpty()) { Text("Undo") }
@@ -676,14 +676,14 @@ private fun DigitalClassroomBoard(teacherPoint: String = "Full body", teacherExp
                         val p = change.position
                         if (drawTool in listOf("PEN", "MARKER", "HIGHLIGHTER")) activePoints = activePoints + p
                         else if (drawTool in listOf("LINE", "DOTTED LINE", "UNDERLINE", "RECTANGLE", "CIRCLE", "TRIANGLE", "ARROW")) shapeEnd = p
-                        else if (drawTool == "ERASER") { val kept = strokes.filterNot { stroke -> isStrokeHitByEraser(stroke, p, 24f) }; strokes.clear(); strokes.addAll(kept) }
+                        else if (drawTool == "ERASER") { val kept = strokes.filterNot { stroke -> stroke.pageNumber == pageNumber && isStrokeHitByEraser(stroke, p, 24f) }; strokes.clear(); strokes.addAll(kept) }
                         change.consume()
                     },
                     onDragEnd = {
                         if (drawTool in listOf("PEN", "MARKER", "HIGHLIGHTER") && activePoints.size > 1) {
                             val factor = if (drawTool == "MARKER") 2f else if (drawTool == "HIGHLIGHTER") 3f else 1f
                             val alpha = if (drawTool == "HIGHLIGHTER") minOf(inkAlpha, 0.28f) else inkAlpha
-                            strokes.add(BoardStroke(activePoints, selectedInkColor.copy(alpha = alpha), inkWidth * factor))
+                            strokes.add(BoardStroke(activePoints, selectedInkColor.copy(alpha = alpha), inkWidth * factor, pageNumber))
                         }
                         val start = shapeStart
                         if (start != null && drawTool in listOf("LINE", "DOTTED LINE", "UNDERLINE", "RECTANGLE", "CIRCLE", "TRIANGLE", "ARROW")) {
@@ -706,16 +706,16 @@ private fun DigitalClassroomBoard(teacherPoint: String = "Full body", teacherExp
                                 "CIRCLE" -> (0..72).map { n -> val a=n*2.0*Math.PI/72.0; Offset((left+right)/2f+((right-left)/2f*kotlin.math.cos(a)).toFloat(),(top+bottom)/2f+((bottom-top)/2f*kotlin.math.sin(a)).toFloat()) }
                                 else -> listOf(start,end,Offset(end.x-18f,end.y-8f),end,Offset(end.x-8f,end.y-18f))
                             }
-                            if (pts.size > 1) strokes.add(BoardStroke(pts, selectedInkColor.copy(alpha=inkAlpha), inkWidth))
+                            if (pts.size > 1) strokes.add(BoardStroke(pts, selectedInkColor.copy(alpha=inkAlpha), inkWidth, pageNumber))
                         }
                         shapeStart = null; shapeEnd = null; activePoints = emptyList()
                     }
                 )
             })) {
-                (strokes.toList() + listOfNotNull(if (activePoints.size > 1) {
+                (strokes.filter { it.pageNumber == pageNumber } + listOfNotNull(if (activePoints.size > 1) {
                     val factor = if (drawTool == "MARKER") 2f else if (drawTool == "HIGHLIGHTER") 3f else 1f
                     val alpha = if (drawTool == "HIGHLIGHTER") minOf(inkAlpha, 0.28f) else inkAlpha
-                    BoardStroke(activePoints, selectedInkColor.copy(alpha = alpha), inkWidth * factor)
+                    BoardStroke(activePoints, selectedInkColor.copy(alpha = alpha), inkWidth * factor, pageNumber)
                 } else null)).forEach { stroke ->
                     val path = Path().apply { moveTo(stroke.points.first().x, stroke.points.first().y); stroke.points.drop(1).forEach { lineTo(it.x, it.y) } }
                     drawPath(path, stroke.color, style = Stroke(width = stroke.width))
