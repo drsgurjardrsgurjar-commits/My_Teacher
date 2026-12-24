@@ -10,6 +10,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -30,40 +31,58 @@ import io.github.sceneview.node.ModelNode
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 
-private val teacherActions = listOf(
-    "Idle", "Walk", "Talk with gestures", "Write on the board",
-    "Point at the board", "Wave", "Laugh", "Cry", "Clap", "Point",
-    "Sit down (chair)", "Sit idle (chair)", "Stand up (chair)",
-    "Turn left 90°", "Turn right 90°", "Full turn 360°"
+// Exactly the requested 21-point character control list.
+private val characterPoints = listOf(
+    "Full body", "Face Rig", "Eye movement", "Natural blinking",
+    "Eyebrow movement", "Mouth movement", "Jaw movement", "Neck movement",
+    "Shoulder movement", "Arm movement", "Elbow movement", "Wrist movement",
+    "Finger movement", "Hand gestures", "Leg movement", "Walking",
+    "Turning", "Standing", "Sitting", "Walk to board", "Turn back"
 )
 
 private val faceExpressions = listOf(
-    "Neutral", "Tired", "Bored", "Confused", "Smirk", "Happy",
-    "Laugh", "Sad", "Crying", "Pain", "Angry", "Contempt",
+    "Neutral", "Tired", "Bored", "Shy", "Confused", "Smirk", "Flirty",
+    "Happy", "Laugh", "Sad", "Crying", "Pain", "Angry", "Contempt",
     "Disgusted", "Surprised", "Fear", "Scream"
 )
 
-// GLB morph-target order, read directly from The_Gentleman.glb.
+// Target order verified from the original GLB mesh.extras.targetNames.
 private fun expressionWeights(expression: String): FloatArray {
     val w = FloatArray(34)
     when (expression) {
-        "Tired" -> { w[4] = .45f; w[5] = .45f; w[6] = .25f; w[7] = .25f }
-        "Bored" -> { w[4] = .35f; w[5] = .35f; w[15] = .25f }
-        "Confused" -> { w[8] = .55f; w[6] = .25f; w[11] = .12f }
-        "Smirk" -> { w[12] = .65f; w[14] = .18f }
-        "Happy" -> { w[12] = .85f; w[4] = .18f; w[5] = .18f }
-        "Laugh" -> { w[12] = .9f; w[11] = .55f; w[4] = .5f; w[5] = .5f }
-        "Sad" -> { w[13] = .8f; w[8] = .55f }
-        "Crying" -> { w[13] = .9f; w[8] = .75f; w[4] = .35f; w[5] = .35f }
-        "Pain" -> { w[15] = .7f; w[4] = .65f; w[5] = .65f; w[6] = .5f; w[7] = .5f }
-        "Angry" -> { w[6] = .8f; w[7] = .8f; w[15] = .55f; w[4] = .25f; w[5] = .25f }
-        "Contempt" -> { w[12] = .25f; w[17] = .6f }
-        "Disgusted" -> { w[13] = .4f; w[17] = .75f; w[18] = .75f }
+        "Tired" -> { w[4] = .4f; w[5] = .4f; w[6] = .2f; w[7] = .2f }
+        "Bored" -> { w[4] = .3f; w[5] = .3f; w[15] = .25f }
+        "Shy" -> { w[4] = .25f; w[5] = .25f; w[12] = .25f; w[14] = .25f }
+        "Confused" -> { w[8] = .65f; w[9] = .25f; w[11] = .12f }
+        "Smirk" -> { w[12] = .65f; w[10] = .15f }
+        "Flirty" -> { w[12] = .45f; w[4] = .2f; w[5] = .2f; w[14] = .2f }
+        "Happy" -> { w[12] = .85f; w[4] = .15f; w[5] = .15f }
+        "Laugh" -> { w[12] = .9f; w[11] = .55f; w[4] = .45f; w[5] = .45f }
+        "Sad" -> { w[13] = .8f; w[8] = .45f }
+        "Crying" -> { w[13] = .9f; w[8] = .65f; w[4] = .25f; w[5] = .25f }
+        "Pain" -> { w[15] = .7f; w[6] = .5f; w[7] = .5f; w[4] = .4f; w[5] = .4f }
+        "Angry" -> { w[6] = .8f; w[7] = .8f; w[15] = .5f }
+        "Contempt" -> { w[12] = .2f; w[17] = .55f }
+        "Disgusted" -> { w[17] = .75f; w[18] = .75f; w[13] = .3f }
         "Surprised" -> { w[2] = .8f; w[3] = .8f; w[8] = .55f; w[11] = .65f }
-        "Fear" -> { w[2] = .8f; w[3] = .8f; w[8] = .65f; w[16] = .45f }
+        "Fear" -> { w[2] = .8f; w[3] = .8f; w[8] = .65f; w[16] = .4f }
         "Scream" -> { w[2] = .6f; w[3] = .6f; w[11] = 1f; w[16] = .7f }
     }
     return w
+}
+
+private fun animationForPoint(point: String): String = when (point) {
+    "Full body", "Standing" -> "Idle"
+    "Face Rig", "Natural blinking", "Eyebrow movement", "Mouth movement", "Jaw movement" -> "Talk"
+    "Eye movement", "Neck movement" -> "Look around"
+    "Shoulder movement", "Arm movement", "Elbow movement" -> "Talk with gestures"
+    "Wrist movement" -> "Wave"
+    "Finger movement" -> "Thumbs up"
+    "Hand gestures" -> "Point at the board"
+    "Leg movement", "Walking" -> "Walk"
+    "Turning" -> "Turn left 90°"
+    "Sitting" -> "Sit idle (chair)"
+    else -> "Idle"
 }
 
 class MainActivity : ComponentActivity() {
@@ -75,12 +94,13 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 private fun TeacherModelPreview(
-    selectedAction: String,
+    selectedPoint: String,
     selectedExpression: String
 ) {
     val modelNode = remember { mutableStateOf<ModelNode?>(null) }
+
     Box(
-        Modifier.fillMaxWidth().height(224.dp)
+        Modifier.fillMaxWidth().height(260.dp)
             .clip(RoundedCornerShape(16.dp))
             .background(Color(0xFF20252B)),
         contentAlignment = Alignment.Center
@@ -100,14 +120,23 @@ private fun TeacherModelPreview(
         }
     }
 
-    LaunchedEffect(modelNode.value, selectedAction) {
-        modelNode.value?.let { node ->
-            node.playingAnimations.clear()
-            val loops = selectedAction in setOf(
-                "Idle", "Walk", "Talk with gestures", "Write on the board",
-                "Point at the board", "Sit idle (chair)"
-            )
-            node.playAnimation(selectedAction, loop = loops)
+    LaunchedEffect(modelNode.value, selectedPoint) {
+        val node = modelNode.value ?: return@LaunchedEffect
+        node.playingAnimations.clear()
+        when (selectedPoint) {
+            "Walk to board" -> {
+                node.playAnimation("Walk", loop = false)
+                delay(2200)
+                node.playingAnimations.clear()
+                node.playAnimation("Write on the board", loop = true)
+            }
+            "Turn back" -> {
+                node.playAnimation("Turn left 90°", loop = false)
+                delay(900)
+                node.playingAnimations.clear()
+                node.playAnimation("Turn left 90°", loop = false)
+            }
+            else -> node.playAnimation(animationForPoint(selectedPoint), loop = true)
         }
     }
 
@@ -116,18 +145,36 @@ private fun TeacherModelPreview(
         node.setMorphWeights(expressionWeights(selectedExpression), 0)
     }
 
-    // Natural blinking uses the model's real left/right eyelid morph targets.
-    LaunchedEffect(modelNode.value, selectedExpression) {
+    // Automatic blink uses the GLB's eyeBlinkLeft and eyeBlinkRight morph targets.
+    LaunchedEffect(modelNode.value, selectedExpression, selectedPoint) {
         val node = modelNode.value ?: return@LaunchedEffect
         val base = expressionWeights(selectedExpression)
         while (isActive) {
-            delay(2600)
+            delay(2800)
             val blink = base.copyOf()
             blink[0] = 1f
             blink[1] = 1f
             node.setMorphWeights(blink, 0)
             delay(130)
             node.setMorphWeights(base, 0)
+        }
+    }
+
+    // Simple repeating viseme sequence for visible mouth/jaw motion; this is not voice-synchronised.
+    LaunchedEffect(modelNode.value, selectedPoint) {
+        if (selectedPoint != "Mouth movement" && selectedPoint != "Jaw movement" &&
+            selectedPoint != "Face Rig") return@LaunchedEffect
+        val node = modelNode.value ?: return@LaunchedEffect
+        val base = expressionWeights(selectedExpression)
+        val visemes = listOf(29, 30, 32, 33, 31, 20)
+        while (isActive) {
+            for (index in visemes) {
+                val frame = base.copyOf()
+                frame[11] = .45f
+                frame[index] = .8f
+                node.setMorphWeights(frame, 0)
+                delay(180)
+            }
         }
     }
 }
@@ -140,7 +187,7 @@ private fun TeacherStudio() {
     var scale by remember { mutableFloatStateOf(1f) }
     var offsetX by remember { mutableFloatStateOf(0f) }
     var offsetY by remember { mutableFloatStateOf(0f) }
-    var selectedAction by remember { mutableStateOf("Idle") }
+    var selectedPoint by remember { mutableStateOf("Full body") }
     var selectedExpression by remember { mutableStateOf("Neutral") }
 
     val importPages = rememberLauncherForActivityResult(
@@ -175,24 +222,24 @@ private fun TeacherStudio() {
                     Text("Add pages")
                 }
             }
-            Spacer(Modifier.height(8.dp))
-            Text("3D TEACHER", style = MaterialTheme.typography.labelLarge)
-            Spacer(Modifier.height(4.dp))
-            TeacherModelPreview(selectedAction, selectedExpression)
 
-            Text("BODY ACTION", style = MaterialTheme.typography.labelLarge)
+            Spacer(Modifier.height(8.dp))
+            Text("3D TEACHER — 21 POINT SYSTEM", style = MaterialTheme.typography.labelLarge)
+            TeacherModelPreview(selectedPoint, selectedExpression)
+
             LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                itemsIndexed(teacherActions) { _, action ->
+                items(characterPoints) { point ->
                     FilterChip(
-                        selected = selectedAction == action,
-                        onClick = { selectedAction = action },
-                        label = { Text(action) }
+                        selected = selectedPoint == point,
+                        onClick = { selectedPoint = point },
+                        label = { Text(point) }
                     )
                 }
             }
-            Text("FACE EXPRESSION", style = MaterialTheme.typography.labelLarge)
+
+            Text("FACE EXPRESSIONS", style = MaterialTheme.typography.labelLarge)
             LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                itemsIndexed(faceExpressions) { _, expression ->
+                items(faceExpressions) { expression ->
                     FilterChip(
                         selected = selectedExpression == expression,
                         onClick = { selectedExpression = expression },
@@ -235,6 +282,7 @@ private fun TeacherStudio() {
                     )
                 }
             }
+
             Spacer(Modifier.height(8.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text("Pages: ${pages.size}")
