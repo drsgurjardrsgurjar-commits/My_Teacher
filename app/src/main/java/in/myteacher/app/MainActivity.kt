@@ -519,7 +519,7 @@ private fun DigitalClassroomBoard() {
                 }
             }
             if (assets.isEmpty()) Text("यहाँ Image, Video या PDF जोड़ें", Modifier.align(Alignment.Center), color = Color.DarkGray)
-            Canvas(Modifier.fillMaxSize().pointerInput(drawTool) {
+            Canvas(Modifier.fillMaxSize().then(if (drawTool == "SELECT") Modifier else Modifier.pointerInput(drawTool) {
                 detectDragGestures(
                     onDragStart = { start -> if (drawTool == "PEN") activePoints = listOf(start) },
                     onDrag = { change, _ ->
@@ -530,7 +530,7 @@ private fun DigitalClassroomBoard() {
                     },
                     onDragEnd = { if (drawTool == "PEN" && activePoints.size > 1) strokes.add(BoardStroke(activePoints)); activePoints = emptyList() }
                 )
-            }) {
+            })) {
                 (strokes.toList() + listOfNotNull(if (activePoints.size > 1) BoardStroke(activePoints) else null)).forEach { stroke ->
                     val path = Path().apply { moveTo(stroke.points.first().x, stroke.points.first().y); stroke.points.drop(1).forEach { lineTo(it.x, it.y) } }
                     drawPath(path, stroke.color, style = Stroke(width = stroke.width))
