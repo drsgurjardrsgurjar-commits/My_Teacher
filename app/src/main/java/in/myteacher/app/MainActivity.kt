@@ -459,6 +459,8 @@ private fun DigitalClassroomBoard(teacherPoint: String = "Full body", teacherExp
     var showGraphDialog by remember { mutableStateOf(false) }
     var showScienceDialog by remember { mutableStateOf(false) }
     var showHumanBodyDialog by remember { mutableStateOf(false) }
+    var showMapDialog by remember { mutableStateOf(false) }
+    var mapChoice by remember { mutableStateOf("World Map") }
     var humanBodyChoice by remember { mutableStateOf("Human Body") }
     var scienceChoice by remember { mutableStateOf("Atom") }
     var graphSlopeDraft by remember { mutableStateOf("1") }
@@ -876,6 +878,7 @@ private fun DigitalClassroomBoard(teacherPoint: String = "Full body", teacherExp
                 TextButton(onClick = { graphSlopeDraft = "1"; graphInterceptDraft = "0"; showGraphDialog = true }) { Text("Graph Plotter") }
                 TextButton(onClick = { scienceChoice = "Atom"; showScienceDialog = true }) { Text("Science Diagrams") }
                 TextButton(onClick = { humanBodyChoice = "Human Body"; showHumanBodyDialog = true }) { Text("Human Body Diagrams") }
+                TextButton(onClick = { mapChoice = "World Map"; showMapDialog = true }) { Text("World Map & India Map") }
             }
             if (cropMode && selectedId != null) {
                 val cropIndex = assets.indexOfFirst { it.id == selectedId }
@@ -903,6 +906,85 @@ private fun DigitalClassroomBoard(teacherPoint: String = "Full body", teacherExp
             }
         }
     }
+    if (showMapDialog) AlertDialog(
+        onDismissRequest = { showMapDialog = false },
+        title = { Text("World Map & India Map") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                listOf("World Map", "India Map").forEach { option ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        RadioButton(selected = mapChoice == option, onClick = { mapChoice = option })
+                        Text(option)
+                    }
+                }
+                Text("यह शिक्षण के लिए simplified schematic है; scale या exact political boundaries के लिए नहीं।", style = MaterialTheme.typography.bodySmall)
+            }
+        },
+        confirmButton = { TextButton(onClick = {
+            snapshotInk()
+            snapshot()
+            val blue = Color(0xFF1565C0)
+            val green = Color(0xFF2E7D32)
+            val orange = Color(0xFFEF6C00)
+            val red = Color(0xFFD32F2F)
+            fun line(points: List<Offset>, color: Color = blue, width: Float = 4f) {
+                if (points.size > 1) strokes.add(BoardStroke(points, color, width, pageNumber))
+            }
+            fun label(value: String, x: Float, y: Float, color: Color = Color.Black) {
+                assets.add(BoardAsset(java.util.UUID.randomUUID().toString(), Uri.EMPTY, BoardAssetKind.TEXT,
+                    x=x, y=y, caption=value, pageNumber=pageNumber, textSizeSp=16f,
+                    textColorArgb=color.toArgb(), textBackgroundArgb=android.graphics.Color.TRANSPARENT))
+            }
+            fun poly(points: List<Pair<Float,Float>>, color: Color = blue, width: Float = 4f) {
+                line(points.map { Offset(it.first, it.second) }, color, width)
+            }
+            if (mapChoice == "World Map") {
+                // Simplified continent silhouettes, intentionally not a precise coastline map.
+                poly(listOf(70f to 115f,95f to 85f,135f to 75f,165f to 95f,180f to 130f,160f to 155f,145f to 190f,125f to 220f,110f to 195f,95f to 160f,75f to 145f,70f to 115f), green, 5f)
+                poly(listOf(145f to 225f,175f to 240f,190f to 280f,180f to 330f,160f to 355f,145f to 315f,135f to 270f,145f to 225f), green, 5f)
+                poly(listOf(205f to 105f,245f to 85f,290f to 95f,315f to 125f,300f to 155f,270f to 165f,250f to 195f,220f to 175f,195f to 145f,205f to 105f), green, 5f)
+                poly(listOf(245f to 185f,275f to 175f,300f to 205f,295f to 260f,275f to 305f,250f to 280f,235f to 230f,245f to 185f), green, 5f)
+                poly(listOf(300f to 105f,350f to 90f,400f to 110f,430f to 145f,410f to 175f,370f to 165f,345f to 185f,315f to 155f,300f to 105f), green, 5f)
+                poly(listOf(365f to 265f,395f to 255f,420f to 275f,410f to 300f,380f to 305f,365f to 265f), green, 5f)
+                label("N. America",65f,55f); label("S. America",125f,360f)
+                label("Europe",225f,55f); label("Africa",255f,320f)
+                label("Asia",365f,65f); label("Australia",365f,315f)
+                line(listOf(Offset(55f,210f),Offset(445f,210f)), red, 2f)
+                label("Equator",55f,215f,red)
+                line(listOf(Offset(300f,55f),Offset(300f,365f)), orange, 2f)
+                label("Prime Meridian",305f,365f,orange)
+                label("WORLD MAP — SCHEMATIC",110f,20f,blue)
+            } else {
+                // Approximate mainland India outline; internal state borders are not represented.
+                poly(listOf(
+                    230f to 55f, 265f to 70f, 290f to 95f, 325f to 105f, 350f to 135f,
+                    385f to 150f, 365f to 180f, 345f to 195f, 335f to 230f, 310f to 255f,
+                    295f to 285f, 275f to 325f, 250f to 365f, 230f to 340f, 215f to 305f,
+                    195f to 275f, 180f to 245f, 160f to 220f, 140f to 195f, 120f to 170f,
+                    145f to 150f, 165f to 125f, 185f to 105f, 205f to 85f, 230f to 55f
+                ), green, 5f)
+                // North-east region shown separately to keep the simplified outline readable.
+                poly(listOf(365f to 155f,395f to 145f,430f to 160f,420f to 180f,390f to 175f), green, 4f)
+                label("INDIA (schematic)",45f,35f,blue)
+                label("Rajasthan",65f,145f,orange)
+                label("Delhi",205f,112f,red)
+                label("Mumbai",105f,225f,red)
+                label("Kolkata",330f,205f,red)
+                label("Chennai",270f,335f,red)
+                label("Bengaluru",205f,285f,red)
+                label("Hyderabad",245f,235f,red)
+                label("Jammu & Kashmir",65f,75f,orange)
+                label("North-East",375f,115f,orange)
+                label("Arabian Sea",35f,270f,blue)
+                label("Bay of Bengal",350f,265f,blue)
+                label("No state borders • not to scale",95f,375f,Color.DarkGray)
+            }
+            selectedId = assets.lastOrNull()?.id
+            showMapDialog = false
+        }) { Text("Insert Map") } },
+        dismissButton = { TextButton(onClick = { showMapDialog = false }) { Text("Cancel") } }
+    )
+
     if (showHumanBodyDialog) AlertDialog(
         onDismissRequest = { showHumanBodyDialog = false },
         title = { Text("Human Body Diagrams") },
