@@ -461,6 +461,7 @@ private fun DigitalClassroomBoard(teacherPoint: String = "Full body", teacherExp
     var showHumanBodyDialog by remember { mutableStateOf(false) }
     var showMapDialog by remember { mutableStateOf(false) }
     var mapChoice by remember { mutableStateOf("World Map") }
+    var showTimelineDialog by remember { mutableStateOf(false) }
     var humanBodyChoice by remember { mutableStateOf("Human Body") }
     var scienceChoice by remember { mutableStateOf("Atom") }
     var graphSlopeDraft by remember { mutableStateOf("1") }
@@ -879,6 +880,7 @@ private fun DigitalClassroomBoard(teacherPoint: String = "Full body", teacherExp
                 TextButton(onClick = { scienceChoice = "Atom"; showScienceDialog = true }) { Text("Science Diagrams") }
                 TextButton(onClick = { humanBodyChoice = "Human Body"; showHumanBodyDialog = true }) { Text("Human Body Diagrams") }
                 TextButton(onClick = { mapChoice = "World Map"; showMapDialog = true }) { Text("World Map & India Map") }
+                TextButton(onClick = { showTimelineDialog = true }) { Text("History Timeline") }
             }
             if (cropMode && selectedId != null) {
                 val cropIndex = assets.indexOfFirst { it.id == selectedId }
@@ -906,6 +908,66 @@ private fun DigitalClassroomBoard(teacherPoint: String = "Full body", teacherExp
             }
         }
     }
+    if (showTimelineDialog) AlertDialog(
+        onDismissRequest = { showTimelineDialog = false },
+        title = { Text("Indian History Timeline") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("प्रमुख ऐतिहासिक कालक्रम बोर्ड पर timeline के रूप में जुड़ेगा।")
+                Text("सभी तिथियाँ अनुमानित/प्रचलित ऐतिहासिक काल-सीमाएँ हैं।", style = MaterialTheme.typography.bodySmall)
+                Text("सिंधु सभ्यता → वैदिक काल → मौर्य → गुप्त → दिल्ली सल्तनत → मुगल → 1857 → 1947", style = MaterialTheme.typography.bodySmall)
+            }
+        },
+        confirmButton = { TextButton(onClick = {
+            snapshotInk()
+            snapshot()
+            val blue = Color(0xFF1565C0)
+            val red = Color(0xFFD32F2F)
+            val green = Color(0xFF2E7D32)
+            val orange = Color(0xFFEF6C00)
+            fun line(points: List<Offset>, color: Color, width: Float = 3f) {
+                if (points.size > 1) strokes.add(BoardStroke(points, color, width, pageNumber))
+            }
+            fun label(value: String, x: Float, y: Float, color: Color = Color.Black, size: Float = 14f) {
+                assets.add(BoardAsset(java.util.UUID.randomUUID().toString(), Uri.EMPTY, BoardAssetKind.TEXT,
+                    x=x, y=y, caption=value, pageNumber=pageNumber, textSizeSp=size,
+                    textColorArgb=color.toArgb(), textBackgroundArgb=android.graphics.Color.TRANSPARENT))
+            }
+            val startX = 65f
+            val endX = 445f
+            val axisY = 205f
+            line(listOf(Offset(startX,axisY),Offset(endX,axisY)), blue, 5f)
+            val events = listOf(
+                Triple("सिंधु सभ्यता","c. 2600–1900 BCE",green),
+                Triple("वैदिक काल","c. 1500–600 BCE",orange),
+                Triple("मौर्य साम्राज्य","322–185 BCE",red),
+                Triple("गुप्त काल","c. 4th–6th CE",green),
+                Triple("दिल्ली सल्तनत","1206–1526",orange),
+                Triple("मुगल काल","1526–1857",red),
+                Triple("1857 का विद्रोह","1857",green),
+                Triple("स्वतंत्रता","1947",blue)
+            )
+            events.forEachIndexed { index, event ->
+                val x = startX + index * ((endX-startX)/7f)
+                val top = index % 2 == 0
+                val stemY = if (top) 145f else 265f
+                line(listOf(Offset(x,axisY),Offset(x,stemY)), event.third, 3f)
+                line((0..24).map { n ->
+                    val a=n*2.0*Math.PI/24.0
+                    Offset(x+6f*kotlin.math.cos(a).toFloat(),axisY+6f*kotlin.math.sin(a).toFloat())
+                },event.third,3f)
+                val labelX = (x - 35f).coerceIn(45f,385f)
+                label(event.first,labelX,if(top) 105f else 275f,event.third,13f)
+                label(event.second,labelX,if(top) 125f else 295f,Color.DarkGray,11f)
+            }
+            label("भारतीय इतिहास — प्रमुख पड़ाव",105f,35f,blue,20f)
+            label("BCE = ईसा पूर्व  |  CE = ईस्वी",125f,365f,Color.DarkGray,12f)
+            selectedId = assets.lastOrNull()?.id
+            showTimelineDialog = false
+        }) { Text("Insert Timeline") } },
+        dismissButton = { TextButton(onClick = { showTimelineDialog = false }) { Text("Cancel") } }
+    )
+
     if (showMapDialog) AlertDialog(
         onDismissRequest = { showMapDialog = false },
         title = { Text("World Map & India Map") },
