@@ -456,6 +456,9 @@ private fun DigitalClassroomBoard(teacherPoint: String = "Full body", teacherExp
     var showTextDialog by remember { mutableStateOf(false) }
     var showFormulaDialog by remember { mutableStateOf(false) }
     var showGeometryDialog by remember { mutableStateOf(false) }
+    var showGraphDialog by remember { mutableStateOf(false) }
+    var graphSlopeDraft by remember { mutableStateOf("1") }
+    var graphInterceptDraft by remember { mutableStateOf("0") }
     var geometryChoice by remember { mutableStateOf("Triangle (ABC)") }
     var formulaDraft by remember { mutableStateOf("") }
     var textDraft by remember { mutableStateOf("") }
@@ -866,6 +869,7 @@ private fun DigitalClassroomBoard(teacherPoint: String = "Full body", teacherExp
                 TextButton(onClick = { selectedId?.let { id -> assets.firstOrNull { it.id == id && it.kind == BoardAssetKind.TEXT }?.let { textDraft = it.caption; textSizeSp = it.textSizeSp; textColorArgb = it.textColorArgb; textBackgroundArgb = it.textBackgroundArgb } }; showTextDialog=true }) { Text("Add / Edit Text") }
                 TextButton(onClick = { formulaDraft = ""; showFormulaDialog = true }) { Text("Formula Editor") }
                 TextButton(onClick = { showGeometryDialog = true }) { Text("Geometry Tools") }
+                TextButton(onClick = { graphSlopeDraft = "1"; graphInterceptDraft = "0"; showGraphDialog = true }) { Text("Graph Plotter") }
             }
             if (cropMode && selectedId != null) {
                 val cropIndex = assets.indexOfFirst { it.id == selectedId }
@@ -893,6 +897,55 @@ private fun DigitalClassroomBoard(teacherPoint: String = "Full body", teacherExp
             }
         }
     }
+    if (showGraphDialog) AlertDialog(
+        onDismissRequest = { showGraphDialog = false },
+        title = { Text("Linear Graph Plotter") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("y = mx + c  (x और y की सीमा −10 से +10)")
+                OutlinedTextField(value = graphSlopeDraft, onValueChange = { graphSlopeDraft = it }, label = { Text("Slope (m)") }, singleLine = true)
+                OutlinedTextField(value = graphInterceptDraft, onValueChange = { graphInterceptDraft = it }, label = { Text("Intercept (c)") }, singleLine = true)
+                Text("उदाहरण: m = 2 और c = 1 से y = 2x + 1 का graph बनेगा।", style = MaterialTheme.typography.bodySmall)
+                if (graphSlopeDraft.toFloatOrNull() == null || graphInterceptDraft.toFloatOrNull() == null) {
+                    Text("m और c में valid number लिखें।", color = Color.Red)
+                }
+            }
+        },
+        confirmButton = { TextButton(
+            enabled = graphSlopeDraft.toFloatOrNull() != null && graphInterceptDraft.toFloatOrNull() != null,
+            onClick = {
+                val m = graphSlopeDraft.toFloatOrNull() ?: 1f
+                val c = graphInterceptDraft.toFloatOrNull() ?: 0f
+                snapshotInk()
+                snapshot()
+                val left = 55f; val right = 455f; val top = 65f; val bottom = 365f
+                fun px(x: Float) = left + (x + 10f) / 20f * (right - left)
+                fun py(y: Float) = bottom - (y + 10f) / 20f * (bottom - top)
+                val gridColor = Color(0xFFB0BEC5)
+                for (tick in -10..10) {
+                    val x = px(tick.toFloat())
+                    val y = py(tick.toFloat())
+                    strokes.add(BoardStroke(listOf(Offset(x, top), Offset(x, bottom)), gridColor.copy(alpha = 0.45f), 1f, pageNumber))
+                    strokes.add(BoardStroke(listOf(Offset(left, y), Offset(right, y)), gridColor.copy(alpha = 0.45f), 1f, pageNumber))
+                }
+                strokes.add(BoardStroke(listOf(Offset(left, py(0f)), Offset(right, py(0f))), Color.DarkGray, 3f, pageNumber))
+                strokes.add(BoardStroke(listOf(Offset(px(0f), top), Offset(px(0f), bottom)), Color.DarkGray, 3f, pageNumber))
+                val graphPoints = (0..200).map { index ->
+                    val x = -10f + index / 10f
+                    Offset(px(x), py((m * x + c).coerceIn(-10f, 10f)))
+                }
+                strokes.add(BoardStroke(graphPoints, Color(0xFFD32F2F), 5f, pageNumber))
+                val label = "y = " + m + "x + (" + c + ")"
+                assets.add(BoardAsset(java.util.UUID.randomUUID().toString(), Uri.EMPTY, BoardAssetKind.TEXT,
+                    x = 65f, y = 22f, caption = label, pageNumber = pageNumber, textSizeSp = 18f,
+                    textColorArgb = android.graphics.Color.BLACK, textBackgroundArgb = android.graphics.Color.TRANSPARENT))
+                selectedId = assets.last().id
+                showGraphDialog = false
+            }
+        ) { Text("Plot on Board") } },
+        dismissButton = { TextButton(onClick = { showGraphDialog = false }) { Text("Cancel") } }
+    )
+
     if (showGeometryDialog) AlertDialog(
         onDismissRequest = { showGeometryDialog = false },
         title = { Text("Geometry Tools") },
