@@ -503,13 +503,16 @@ private fun DigitalClassroomBoard() {
                         .graphicsLayer { rotationZ = asset.rotation }
                         .then(if (isSelected) Modifier.border(2.dp, Color(0xFF1976D2)) else Modifier)
                         .pointerInput(asset.id, asset.locked) {
-                            detectDragGestures { change, drag ->
-                                change.consume()
-                                if (!asset.locked) {
-                                    val idx = assets.indexOfFirst { it.id == asset.id }
-                                    if (idx >= 0) assets[idx] = assets[idx].copy(x = assets[idx].x + drag.x, y = assets[idx].y + drag.y)
+                            detectDragGestures(
+                                onDragStart = { if (!asset.locked) snapshot() },
+                                onDrag = { change, drag ->
+                                    change.consume()
+                                    if (!asset.locked) {
+                                        val idx = assets.indexOfFirst { it.id == asset.id }
+                                        if (idx >= 0) assets[idx] = assets[idx].copy(x = assets[idx].x + drag.x, y = assets[idx].y + drag.y)
+                                    }
                                 }
-                            }
+                            )
                         }
                         .clickable { selectedId = asset.id }
                 ) {
