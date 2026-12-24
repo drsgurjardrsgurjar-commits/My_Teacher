@@ -537,7 +537,7 @@ private fun DigitalClassroomBoard(teacherPoint: String = "Full body", teacherExp
             Column(Modifier.fillMaxWidth().background(Color(0xFF303842), RoundedCornerShape(8.dp)).padding(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text("INK COLOUR — selected colour is used on the board", color = Color.White)
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                    items(listOf("PEN", "ERASER", "LINE", "RECTANGLE", "CIRCLE", "TRIANGLE", "ARROW")) { tool ->
+                    items(listOf("PEN", "ERASER", "LINE", "DOTTED LINE", "UNDERLINE", "RECTANGLE", "CIRCLE", "TRIANGLE", "ARROW")) { tool ->
                         FilterChip(selected = drawTool == tool, onClick = { drawTool = tool }, label = { Text(tool) })
                     }
                 }
@@ -605,13 +605,13 @@ private fun DigitalClassroomBoard(teacherPoint: String = "Full body", teacherExp
                         when (drawTool) {
                             "PEN" -> { snapshotInk(); activePoints = listOf(start) }
                             "ERASER" -> snapshotInk()
-                            "LINE", "RECTANGLE", "CIRCLE", "TRIANGLE", "ARROW" -> { snapshotInk(); shapeStart = start; shapeEnd = start }
+                            "LINE", "DOTTED LINE", "UNDERLINE", "RECTANGLE", "CIRCLE", "TRIANGLE", "ARROW" -> { snapshotInk(); shapeStart = start; shapeEnd = start }
                         }
                     },
                     onDrag = { change, _ ->
                         val p = change.position
                         if (drawTool == "PEN") activePoints = activePoints + p
-                        else if (drawTool in listOf("LINE", "RECTANGLE", "CIRCLE", "TRIANGLE", "ARROW")) shapeEnd = p
+                        else if (drawTool in listOf("LINE", "DOTTED LINE", "UNDERLINE", "RECTANGLE", "CIRCLE", "TRIANGLE", "ARROW")) shapeEnd = p
                         else if (drawTool == "ERASER") { val kept = strokes.filterNot { stroke -> stroke.points.any { (it - p).getDistance() < 24f } }; strokes.clear(); strokes.addAll(kept) }
                         change.consume()
                     },
@@ -623,7 +623,16 @@ private fun DigitalClassroomBoard(teacherPoint: String = "Full body", teacherExp
                             val left = minOf(start.x, end.x); val right = maxOf(start.x, end.x)
                             val top = minOf(start.y, end.y); val bottom = maxOf(start.y, end.y)
                             val pts = when (drawTool) {
-                                "LINE" -> listOf(start, end)
+                                "LINE", "UNDERLINE" -> listOf(start, end)
+                                "DOTTED LINE" -> {
+                                    val dx = end.x - start.x
+                                    val dy = end.y - start.y
+                                    val distance = kotlin.math.sqrt(dx*dx + dy*dy)
+                                    val steps = (distance / 8f).toInt().coerceAtLeast(1)
+                                    (0..steps).filter { it % 2 == 0 }.map { n ->
+                                        Offset(start.x + dx*n/steps, start.y + dy*n/steps)
+                                    }
+                                }
                                 "RECTANGLE" -> listOf(Offset(left,top),Offset(right,top),Offset(right,bottom),Offset(left,bottom),Offset(left,top))
                                 "TRIANGLE" -> listOf(Offset((left+right)/2,top),Offset(right,bottom),Offset(left,bottom),Offset((left+right)/2,top))
                                 "CIRCLE" -> (0..72).map { n -> val a=n*2.0*Math.PI/72.0; Offset((left+right)/2f+((right-left)/2f*kotlin.math.cos(a)).toFloat(),(top+bottom)/2f+((bottom-top)/2f*kotlin.math.sin(a)).toFloat()) }
