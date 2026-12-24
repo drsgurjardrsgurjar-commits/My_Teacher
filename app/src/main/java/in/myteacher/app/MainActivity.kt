@@ -597,7 +597,7 @@ private fun DigitalClassroomBoard(teacherPoint: String = "Full body", teacherExp
                     onDragEnd = { if (drawTool == "PEN" && activePoints.size > 1) strokes.add(BoardStroke(activePoints, selectedInkColor.copy(alpha = inkAlpha), inkWidth)); activePoints = emptyList() }
                 )
             })) {
-                (strokes.toList() + listOfNotNull(if (activePoints.size > 1) BoardStroke(activePoints) else null)).forEach { stroke ->
+                (strokes.toList() + listOfNotNull(if (activePoints.size > 1) BoardStroke(activePoints, selectedInkColor.copy(alpha = inkAlpha), inkWidth) else null)).forEach { stroke ->
                     val path = Path().apply { moveTo(stroke.points.first().x, stroke.points.first().y); stroke.points.drop(1).forEach { lineTo(it.x, it.y) } }
                     drawPath(path, stroke.color, style = Stroke(width = stroke.width))
                 }
