@@ -537,8 +537,11 @@ private fun DigitalClassroomBoard(teacherPoint: String = "Full body", teacherExp
             Column(Modifier.fillMaxWidth().background(Color(0xFF303842), RoundedCornerShape(8.dp)).padding(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text("INK COLOUR — selected colour is used on the board", color = Color.White)
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                    items(listOf("PEN", "MARKER", "HIGHLIGHTER", "ERASER", "LINE", "DOTTED LINE", "UNDERLINE", "RECTANGLE", "CIRCLE", "TRIANGLE", "ARROW")) { tool ->
-                        FilterChip(selected = drawTool == tool, onClick = { drawTool = tool }, label = { Text(tool) })
+                    items(listOf("PEN", "MARKER", "HIGHLIGHTER", "ERASER", "FULL ERASER", "LINE", "DOTTED LINE", "UNDERLINE", "RECTANGLE", "CIRCLE", "TRIANGLE", "ARROW")) { tool ->
+                        FilterChip(selected = drawTool == tool, onClick = {
+                            if (tool == "FULL ERASER") { snapshotInk(); strokes.clear(); activePoints = emptyList(); drawTool = "SELECT" }
+                            else drawTool = tool
+                        }, label = { Text(tool) })
                     }
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
