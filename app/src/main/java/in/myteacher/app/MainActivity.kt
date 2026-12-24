@@ -113,6 +113,40 @@ private fun expressionWeights(expression: String): FloatArray {
     return w
 }
 
+private data class JointMotion(val joint: String, val axis: Int, val amplitude: Float, val speed: Float = 1f)
+
+private fun jointMotions(point: String, action: String?): List<JointMotion> {
+    if (action != null) return when (action) {
+        "दोनों हाथों से समझाना" -> listOf(JointMotion("LeftArm",2,13f),JointMotion("RightArm",2,-13f),JointMotion("LeftForeArm",2,10f),JointMotion("RightForeArm",2,-10f))
+        "एक हाथ से इशारा" -> listOf(JointMotion("RightArm",2,-24f),JointMotion("RightForeArm",2,-18f))
+        "उँगली से शब्द दिखाना", "फोटो के हिस्से की तरफ इशारा" -> listOf(JointMotion("RightArm",2,-18f),JointMotion("RightForeArm",2,-12f),JointMotion("RightHandIndex1",2,-16f),JointMotion("RightHandIndex2",2,-12f))
+        "बोर्ड की तरफ देखना" -> listOf(JointMotion("Neck",1,12f))
+        "विद्यार्थी की तरफ देखना", "Camera की तरफ देखना" -> listOf(JointMotion("Head",1,8f),JointMotion("LeftEye",1,8f),JointMotion("RightEye",1,8f))
+        "हाथ से गिनती करना" -> listOf(JointMotion("RightArm",2,-12f),JointMotion("RightHandIndex1",2,-12f),JointMotion("RightHandMiddle1",2,-12f),JointMotion("RightHandRing1",2,-12f))
+        "हथेली खोलकर समझाना" -> listOf(JointMotion("RightArm",2,-15f),JointMotion("RightForeArm",2,-10f),JointMotion("RightHand",2,10f))
+        "सिर हिलाना" -> listOf(JointMotion("Head",0,5f,1.6f))
+        "सहमति दिखाना" -> listOf(JointMotion("RightArm",2,-10f),JointMotion("RightHandThumb1",2,-18f))
+        "सवाल पूछते समय रुकना", "जवाब सुनने वाला भाव" -> listOf(JointMotion("Head",0,2.5f,.5f))
+        "बोर्ड पर लिखने का अभिनय" -> listOf(JointMotion("RightArm",2,-20f),JointMotion("RightForeArm",2,-25f),JointMotion("RightHand",2,8f))
+        "चलते हुए समझाना" -> listOf(JointMotion("LeftArm",2,8f),JointMotion("RightArm",2,-8f),JointMotion("LeftUpLeg",0,12f),JointMotion("RightUpLeg",0,-12f))
+        "बोलते समय प्राकृतिक शरीर की गति" -> listOf(JointMotion("Spine2",0,1.8f),JointMotion("Head",0,1.5f),JointMotion("LeftArm",2,3f),JointMotion("RightArm",2,-3f))
+        else -> emptyList()
+    }
+    return when(point) {
+        "Shoulder movement" -> listOf(JointMotion("RightShoulder",2,9f))
+        "Arm movement" -> listOf(JointMotion("RightArm",2,16f))
+        "Elbow movement" -> listOf(JointMotion("RightForeArm",2,22f))
+        "Wrist movement" -> listOf(JointMotion("RightHand",2,12f))
+        "Finger movement" -> listOf(JointMotion("RightHandIndex1",2,18f),JointMotion("RightHandIndex2",2,14f),JointMotion("RightHandMiddle1",2,14f))
+        "Hand gestures" -> listOf(JointMotion("RightHand",2,9f),JointMotion("RightHandThumb1",2,10f),JointMotion("RightHandIndex1",2,12f))
+        "Neck movement" -> listOf(JointMotion("Neck",0,8f))
+        "Eye movement" -> listOf(JointMotion("LeftEye",1,10f),JointMotion("RightEye",1,10f))
+        "Leg movement" -> listOf(JointMotion("RightUpLeg",0,14f),JointMotion("RightLeg",0,8f))
+        "Turning" -> listOf(JointMotion("Hips",1,18f),JointMotion("Spine",1,8f))
+        else -> emptyList()
+    }
+}
+
 private fun animationForPoint(point: String): String = when (point) {
     "Full body", "Standing" -> "Idle"
     "Face Rig", "Mouth movement", "Jaw movement" -> "Talk"
@@ -167,43 +201,41 @@ private fun TeacherModelPreview(
 
     LaunchedEffect(modelNode.value, selectedPoint, selectedBodyLanguage) {
         val node = modelNode.value ?: return@LaunchedEffect
-        node.playingAnimations.clear()
-        if (selectedBodyLanguage != null) {
-            node.playAnimation(animationForBodyLanguage(selectedBodyLanguage), loop = true)
-        } else if (selectedPoint != "Wrist movement") {
-            when (selectedPoint) {
-                "Walk to board" -> {
-                    node.playAnimation("Walk", loop = false)
-                    delay(2200)
-                    node.playingAnimations.clear()
-                    node.playAnimation("Write on the board", loop = true)
-                }
-                "Turn back" -> {
-                    node.playAnimation("Turn right 90°", loop = false)
-                    delay(900)
-                    node.playingAnimations.clear()
-                    node.playAnimation("Turn right 90°", loop = false)
-                }
-                else -> node.playAnimation(animationForPoint(selectedPoint), loop = true)
-            }
+        val joints = jointMotions(selectedPoint, selectedBodyLanguage).mapNotNull { motion ->
+            node.emptyNodes.firstOrNull { it.name == motion.joint }?.let { motion to it }
         }
-    }
-
-    // Wrist is controlled at the actual RightHand joint, not with the full-arm Wave clip.
-    LaunchedEffect(modelNode.value, selectedPoint) {
-        if (selectedPoint != "Wrist movement") return@LaunchedEffect
-        val node = modelNode.value ?: return@LaunchedEffect
-        val wrist = node.emptyNodes.firstOrNull { it.name == "RightHand" }
-            ?: return@LaunchedEffect
-        val rest = wrist.rotation
+        val rest = joints.associate { (_, joint) -> joint.name to joint.rotation }
         var phase = 0f
         while (isActive) {
-            val angle = kotlin.math.sin(phase) * 7f
-            wrist.rotation = Rotation(rest.x, rest.y, rest.z + angle)
-            phase += 0.12f
+            joints.forEach { (motion, joint) ->
+                val base = rest[joint.name] ?: return@forEach
+                val delta = kotlin.math.sin(phase * motion.speed) * motion.amplitude
+                joint.rotation = Rotation(
+                    base.x + if (motion.axis == 0) delta else 0f,
+                    base.y + if (motion.axis == 1) delta else 0f,
+                    base.z + if (motion.axis == 2) delta else 0f
+                )
+            }
+            phase += .075f
             delay(32)
         }
-        wrist.rotation = rest
+        joints.forEach { (_, joint) -> rest[joint.name]?.let { joint.rotation = it } }
+    }
+
+    LaunchedEffect(modelNode.value, selectedPoint) {
+        val node = modelNode.value ?: return@LaunchedEffect
+        when (selectedPoint) {
+            "Walking" -> node.playAnimation("Walk", loop = true)
+            "Standing", "Full body" -> node.playAnimation("Idle", loop = true)
+            "Sitting" -> node.playAnimation("Sit idle (chair)", loop = true)
+            "Walk to board" -> {
+                node.playAnimation("Walk", loop = false)
+                delay(2200)
+                node.playingAnimations.clear()
+                node.playAnimation("Write on the board", loop = true)
+            }
+            "Turn back" -> node.playAnimation("Turn right 90°", loop = false)
+        }
     }
 
     // One facial driver owns all morph writes. This prevents blinking, expressions and
@@ -225,14 +257,14 @@ private fun TeacherModelPreview(
                 frame[visemes[visemeIndex]] = 0.62f
                 visemeIndex = (visemeIndex + 1) % visemes.size
             }
-            if (now - lastBlink >= 2800L) {
+            if (selectedPoint == "Natural blinking" && now - lastBlink >= 2800L) {
                 frame[0] = 1f
                 frame[1] = 1f
                 lastBlink = now
             }
             node.setMorphWeights(frame, 0)
             delay(if (talking) 150L else 80L)
-            if (now - lastBlink < 140L && !talking) {
+            if (selectedPoint == "Natural blinking" && now - lastBlink < 140L) {
                 node.setMorphWeights(base, 0)
             }
         }
