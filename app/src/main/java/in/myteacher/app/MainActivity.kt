@@ -42,6 +42,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -400,6 +401,10 @@ private fun DigitalClassroomBoard(teacherPoint: String = "Full body", teacherExp
     var textDraft by remember { mutableStateOf("") }
     var cropMode by remember { mutableStateOf(false) }
     var drawTool by remember { mutableStateOf("SELECT") }
+    var selectedInkColor by remember { mutableStateOf(Color.Black) }
+    var inkHex by remember { mutableStateOf("#111111") }
+    var inkWidth by remember { mutableFloatStateOf(4f) }
+    var inkAlpha by remember { mutableFloatStateOf(1f) }
     val strokes = remember { mutableStateListOf<BoardStroke>() }
     var activePoints by remember { mutableStateOf<List<Offset>>(emptyList()) }
     val undo = remember { mutableStateListOf<List<BoardAsset>>() }
@@ -468,7 +473,7 @@ private fun DigitalClassroomBoard(teacherPoint: String = "Full body", teacherExp
                     val strokeJson = savedInk.getJSONObject(si)
                     val pts = strokeJson.optJSONArray("points") ?: JSONArray()
                     val points = (0 until pts.length()).map { pi -> val p = pts.getJSONObject(pi); Offset(p.optDouble("x").toFloat(), p.optDouble("y").toFloat()) }
-                    if (points.size > 1) strokes.add(BoardStroke(points))
+                    if (points.size > 1) strokes.add(BoardStroke(points, Color(strokeJson.optInt("color", android.graphics.Color.BLACK)), strokeJson.optDouble("width", 4.0).toFloat()))
                 }
             }
         }
@@ -497,7 +502,7 @@ private fun DigitalClassroomBoard(teacherPoint: String = "Full body", teacherExp
             inkSnapshots.forEach { stroke ->
                 val points = JSONArray()
                 stroke.points.forEach { point -> points.put(JSONObject().put("x", point.x).put("y", point.y)) }
-                inkArray.put(JSONObject().put("points", points))
+                inkArray.put(JSONObject().put("points", points).put("color", stroke.color.toArgb()).put("width", stroke.width))
             }
             root.put("boards", boardArray).put("active", activeBoard).put("ink", inkArray)
             runCatching { File(context.filesDir, "board_state.json").writeText(root.toString()) }
@@ -521,6 +526,22 @@ private fun DigitalClassroomBoard(teacherPoint: String = "Full body", teacherExp
                 itemsIndexed(boards) { index, _ ->
                     FilterChip(selected = boardIndex == index, onClick = { boardIndex = index; selectedId = null }, label = { Text("Board ${index + 1}") })
                 }
+            }
+            Column(Modifier.fillMaxWidth().background(Color(0xFF303842), RoundedCornerShape(8.dp)).padding(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("INK COLOUR — selected colour is used on the board", color = Color.White)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf(Color.Black, Color.Red, Color(0xFF1565C0), Color(0xFF2E7D32), Color(0xFFFFA000), Color(0xFF8E24AA), Color(0xFFE91E63), Color.White).forEach { swatch ->
+                        Box(Modifier.size(30.dp).clip(RoundedCornerShape(6.dp)).background(swatch).border(if (selectedInkColor == swatch) 3.dp else 1.dp, if (selectedInkColor == swatch) Color.Cyan else Color.Gray).clickable { selectedInkColor = swatch; inkHex = "#%06X".format(0xFFFFFF and swatch.toArgb()) })
+                    }
+                }
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    OutlinedTextField(value = inkHex, onValueChange = { inkHex = it }, label = { Text("HEX colour") }, modifier = Modifier.weight(1f), singleLine = true)
+                    Button(onClick = { runCatching { selectedInkColor = Color(android.graphics.Color.parseColor(if (inkHex.startsWith("#")) inkHex else "#$inkHex")) }.onSuccess { inkHex = "#%06X".format(0xFFFFFF and selectedInkColor.toArgb()) } }) { Text("Apply") }
+                }
+                Text("Thickness: ${inkWidth.toInt()} px", color = Color.White)
+                Slider(value = inkWidth, onValueChange = { inkWidth = it }, valueRange = 1f..24f)
+                Text("Transparency: ${(inkAlpha * 100).toInt()}%", color = Color.White)
+                Slider(value = inkAlpha, onValueChange = { inkAlpha = it }, valueRange = 0.1f..1f)
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 Button(onClick = { importMedia.launch(arrayOf("image/*", "video/*", "application/pdf")) }) { Text("Add image/video/PDF") }
@@ -573,7 +594,7 @@ private fun DigitalClassroomBoard(teacherPoint: String = "Full body", teacherExp
                         else if (drawTool == "ERASER") { val kept = strokes.filterNot { stroke -> stroke.points.any { (it - p).getDistance() < 24f } }; strokes.clear(); strokes.addAll(kept) }
                         change.consume()
                     },
-                    onDragEnd = { if (drawTool == "PEN" && activePoints.size > 1) strokes.add(BoardStroke(activePoints)); activePoints = emptyList() }
+                    onDragEnd = { if (drawTool == "PEN" && activePoints.size > 1) strokes.add(BoardStroke(activePoints, selectedInkColor.copy(alpha = inkAlpha), inkWidth)); activePoints = emptyList() }
                 )
             })) {
                 (strokes.toList() + listOfNotNull(if (activePoints.size > 1) BoardStroke(activePoints) else null)).forEach { stroke ->
