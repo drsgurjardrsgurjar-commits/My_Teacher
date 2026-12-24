@@ -349,7 +349,8 @@ private data class BoardAsset(
     val cropTop: Float = 0f,
     val cropRight: Float = 1f,
     val cropBottom: Float = 1f,
-    val pageNumber: Int = 0
+    val pageNumber: Int = 0,
+    val groupId: String? = null
 )
 
 private fun renderPdfPages(context: android.content.Context, uri: Uri): List<Bitmap> {
@@ -416,6 +417,8 @@ private fun DigitalClassroomBoard(teacherPoint: String = "Full body", teacherExp
     val pageAssets = assets.filter { it.pageNumber == pageNumber }
     val pdfBitmaps = remember { mutableStateMapOf<String, List<Bitmap>>() }
     var selectedId by remember { mutableStateOf<String?>(null) }
+    val selectedIds = remember { mutableStateListOf<String>() }
+    var multiSelect by remember { mutableStateOf(false) }
     var copiedAsset by remember { mutableStateOf<BoardAsset?>(null) }
     var fullScreen by remember { mutableStateOf(false) }
     var showTextDialog by remember { mutableStateOf(false) }
@@ -609,13 +612,29 @@ private fun DigitalClassroomBoard(teacherPoint: String = "Full body", teacherExp
                                 onDrag = { change, drag ->
                                     change.consume()
                                     if (!asset.locked) {
-                                        val idx = assets.indexOfFirst { it.id == asset.id }
-                                        if (idx >= 0) assets[idx] = assets[idx].copy(x = assets[idx].x + drag.x, y = assets[idx].y + drag.y)
+                                        val dx = drag.x
+                                        val dy = drag.y
+                                        val group = asset.groupId
+                                        if (group != null) {
+                                            assets.indices.filter { assets[it].groupId == group }.forEach { idx ->
+                                                assets[idx] = assets[idx].copy(x = assets[idx].x + dx, y = assets[idx].y + dy)
+                                            }
+                                        } else {
+                                            val idx = assets.indexOfFirst { it.id == asset.id }
+                                            if (idx >= 0) assets[idx] = assets[idx].copy(x = assets[idx].x + dx, y = assets[idx].y + dy)
+                                        }
                                     }
                                 }
                             )
                         }
-                        .clickable { selectedId = asset.id }
+                        .clickable {
+                            selectedId = asset.id
+                            if (multiSelect) {
+                                if (selectedIds.contains(asset.id)) selectedIds.remove(asset.id) else selectedIds.add(asset.id)
+                            } else {
+                                selectedIds.clear(); selectedIds.add(asset.id)
+                            }
+                        }
                 ) {
                     BoardAssetView(asset, pdfBitmaps, Modifier.fillMaxSize())
                     if (asset.caption.isNotBlank() && asset.caption != "IMAGE" && asset.caption != "VIDEO" && !asset.caption.startsWith("PDF page ")) { Text(asset.caption, Modifier.align(Alignment.BottomStart).fillMaxWidth().background(Color(0xAAFFFFFF)).padding(5.dp), color = Color.Black) }
@@ -687,6 +706,23 @@ private fun DigitalClassroomBoard(teacherPoint: String = "Full body", teacherExp
             Text("Page " + (pageNumber + 1) + " • Items: " + pageAssets.size + " • Board " + (boardIndex + 1), color = Color.White)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 TextButton(onClick = { selectedId?.let { id -> val i=assets.indexOfFirst { it.id==id }; if(i>=0){ snapshot(); assets[i]=assets[i].copy(locked=!assets[i].locked) } } }, enabled = selectedId != null) { Text("Lock / Unlock") }
+                TextButton(onClick = { multiSelect = !multiSelect; selectedIds.clear(); selectedId?.let { selectedIds.add(it) } }) { Text(if (multiSelect) "Multi-select ON" else "Multi-select") }
+                TextButton(onClick = {
+                    val ids = selectedIds.toSet()
+                    if (ids.size >= 2) {
+                        snapshot()
+                        val group = java.util.UUID.randomUUID().toString()
+                        assets.indices.filter { assets[it].id in ids }.forEach { i -> assets[i] = assets[i].copy(groupId = group) }
+                        multiSelect = false
+                    }
+                }, enabled = selectedIds.size >= 2) { Text("Group") }
+                TextButton(onClick = {
+                    val groups = selectedIds.mapNotNull { id -> assets.firstOrNull { it.id == id }?.groupId }.toSet()
+                    if (groups.isNotEmpty()) {
+                        snapshot()
+                        assets.indices.filter { assets[it].groupId in groups }.forEach { i -> assets[i] = assets[i].copy(groupId = null) }
+                    }
+                }, enabled = selectedIds.any { id -> assets.firstOrNull { it.id == id }?.groupId != null }) { Text("Ungroup") }
                 TextButton(onClick = { selectedId?.let { id -> val a=assets.firstOrNull { it.id==id }; if(a!=null){ snapshot(); assets.add(a.copy(id=java.util.UUID.randomUUID().toString(),x=a.x+24f,y=a.y+24f,locked=false)) } } }, enabled = selectedId != null) { Text("Duplicate") }
                 TextButton(onClick = { copiedAsset = selectedId?.let { id -> assets.firstOrNull { it.id == id } } }, enabled = selectedId != null) { Text("Copy") }
                 TextButton(onClick = { copiedAsset?.let { item -> snapshot(); val copy = item.copy(id=java.util.UUID.randomUUID().toString(), x=item.x+28f, y=item.y+28f, locked=false, pageNumber=pageNumber); assets.add(copy); selectedId=copy.id } }, enabled = copiedAsset != null) { Text("Paste") }
