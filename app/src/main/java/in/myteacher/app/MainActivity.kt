@@ -257,6 +257,12 @@ private fun TeacherModelPreview(
                 frame[visemes[visemeIndex]] = 0.62f
                 visemeIndex = (visemeIndex + 1) % visemes.size
             }
+            if (selectedPoint == "Eyebrow movement") {
+                val brow = (kotlin.math.sin((now - startedAt) / 360.0) * 0.22f + 0.28f)
+                frame[8] = brow
+                frame[9] = brow * 0.75f
+                frame[10] = brow * 0.75f
+            }
             if (selectedPoint == "Natural blinking" && now - lastBlink >= 2800L) {
                 frame[0] = 1f
                 frame[1] = 1f
@@ -324,7 +330,7 @@ private fun TeacherStudio() {
                 items(characterPoints) { point ->
                     FilterChip(
                         selected = selectedPoint == point,
-                        onClick = { selectedPoint = point },
+                        onClick = { selectedPoint = point; selectedBodyLanguage = null },
                         label = { Text(point) }
                     )
                 }
