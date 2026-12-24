@@ -521,7 +521,7 @@ private fun DigitalClassroomBoard() {
                 TextButton(onClick = { selectedId?.let { id -> val i=assets.indexOfFirst { it.id==id }; if(i>=0 && i<assets.lastIndex){ snapshot(); val item=assets.removeAt(i); assets.add(i+1,item) } } }, enabled = selectedId != null) { Text("Layer Down") }
                 TextButton(onClick = { selectedId?.let { id -> updateAsset(id) { it.copy(scale=(it.scale*1.15f).coerceAtMost(3f)) } } }, enabled = selectedId != null) { Text("Resize +") }
                 TextButton(onClick = { selectedId?.let { id -> updateAsset(id) { it.copy(scale=(it.scale/1.15f).coerceAtLeast(.35f)) } } }, enabled = selectedId != null) { Text("Resize −") }
-                TextButton(onClick = { showTextDialog=true }, enabled = selectedId != null) { Text("Write") }
+                TextButton(onClick = { showTextDialog=true }) { Text("Add Text / Write") }
             }
             if (selectedId != null) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -536,7 +536,17 @@ private fun DigitalClassroomBoard() {
         title = { Text("Board text") },
         text = { OutlinedTextField(textDraft, { textDraft=it }, label={ Text("Text") }) },
         confirmButton = { TextButton(onClick = {
-            selectedId?.let { id -> val i=assets.indexOfFirst { it.id==id }; if(i>=0){ snapshot(); assets[i]=assets[i].copy(caption=textDraft) } }
+            if (textDraft.isNotBlank()) {
+                val id = selectedId
+                val index = assets.indexOfFirst { it.id == id }
+                if (index >= 0 && assets[index].kind != BoardAssetKind.TEXT) {
+                    snapshot(); assets[index] = assets[index].copy(caption = textDraft)
+                } else {
+                    snapshot()
+                    assets.add(BoardAsset(java.util.UUID.randomUUID().toString(), Uri.EMPTY, BoardAssetKind.TEXT, x = 40f, y = 40f, caption = textDraft, pageNumber = pageNumber))
+                    selectedId = assets.last().id
+                }
+            }
             textDraft=""; showTextDialog=false
         }) { Text("Save") } },
         dismissButton = { TextButton(onClick={showTextDialog=false}) { Text("Cancel") } }
