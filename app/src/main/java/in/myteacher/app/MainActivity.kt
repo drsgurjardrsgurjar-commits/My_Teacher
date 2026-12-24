@@ -324,13 +324,34 @@ private fun distanceToSegment(point: Offset, start: Offset, end: Offset): Float 
     return (point - closest).getDistance()
 }
 
-private fun isStrokeHitByEraser(stroke: BoardStroke, pointer: Offset, radius: Float): Boolean {
-    if (stroke.points.isEmpty()) return false
+// Remove only the portion under the eraser and keep the untouched stroke segments.
+private fun eraseStrokeAt(stroke: BoardStroke, pointer: Offset, radius: Float): List<BoardStroke> {
+    if (stroke.points.isEmpty()) return emptyList()
     val hitRadius = radius + stroke.width / 2f
-    if (stroke.points.size == 1) return (stroke.points.first() - pointer).getDistance() <= hitRadius
-    return stroke.points.zipWithNext().any { (start, end) ->
-        distanceToSegment(pointer, start, end) <= hitRadius
+    if (stroke.points.size == 1) {
+        return if ((stroke.points.first() - pointer).getDistance() <= hitRadius) emptyList() else listOf(stroke)
     }
+    val keptSegments = mutableListOf<BoardStroke>()
+    var current = mutableListOf<Offset>()
+    fun flush() {
+        if (current.size > 1) keptSegments.add(stroke.copy(points = current.toList()))
+        current = mutableListOf()
+    }
+    stroke.points.zipWithNext().forEach { (start, end) ->
+        val length = (end - start).getDistance()
+        val steps = kotlin.math.ceil(length / (hitRadius / 2f).coerceAtLeast(2f)).toInt().coerceAtLeast(1)
+        for (step in 0..steps) {
+            val t = step.toFloat() / steps
+            val point = Offset(start.x + (end.x - start.x) * t, start.y + (end.y - start.y) * t)
+            if ((point - pointer).getDistance() > hitRadius) {
+                if (current.isEmpty() || (current.last() - point).getDistance() > 0.5f) current.add(point)
+            } else {
+                flush()
+            }
+        }
+    }
+    flush()
+    return keptSegments
 }
 
 private data class BoardAsset(
@@ -733,7 +754,13 @@ private fun DigitalClassroomBoard(teacherPoint: String = "Full body", teacherExp
                         val p = change.position
                         if (drawTool in listOf("PEN", "MARKER", "HIGHLIGHTER")) activePoints = activePoints + p
                         else if (drawTool in listOf("LINE", "DOTTED LINE", "UNDERLINE", "RECTANGLE", "CIRCLE", "TRIANGLE", "ARROW")) shapeEnd = p
-                        else if (drawTool == "ERASER") { val kept = strokes.filterNot { stroke -> stroke.pageNumber == pageNumber && isStrokeHitByEraser(stroke, p, 24f) }; strokes.clear(); strokes.addAll(kept) }
+                        else if (drawTool == "ERASER") {
+                            val updated = strokes.flatMap { stroke ->
+                                if (stroke.pageNumber == pageNumber) eraseStrokeAt(stroke, p, 24f) else listOf(stroke)
+                            }
+                            strokes.clear()
+                            strokes.addAll(updated)
+                        }
                         change.consume()
                     },
                     onDragEnd = {
