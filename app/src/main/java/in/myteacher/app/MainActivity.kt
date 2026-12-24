@@ -304,7 +304,7 @@ private fun TeacherModelPreview(
     }
 }
 
-private enum class BoardAssetKind { IMAGE, VIDEO, PDF_PAGE }
+private enum class BoardAssetKind { IMAGE, VIDEO, PDF_PAGE, TEXT }
 
 private data class BoardAsset(
     val id: String,
