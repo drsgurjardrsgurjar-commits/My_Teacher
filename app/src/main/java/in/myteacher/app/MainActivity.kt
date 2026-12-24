@@ -81,10 +81,12 @@ private fun expressionWeights(expression: String): FloatArray {
 
 private fun animationForPoint(point: String): String = when (point) {
     "Full body", "Standing" -> "Idle"
-    "Face Rig", "Natural blinking", "Eyebrow movement", "Mouth movement", "Jaw movement" -> "Talk"
+    "Face Rig", "Mouth movement", "Jaw movement" -> "Talk"
     "Eye movement", "Neck movement" -> "Look around"
-    "Shoulder movement", "Arm movement", "Elbow movement" -> "Talk with gestures"
-    "Wrist movement" -> "Idle"
+    "Natural blinking", "Eyebrow movement" -> "Idle"
+    "Shoulder movement", "Elbow movement" -> "Talk with gestures"
+    "Arm movement" -> "Wave"
+    "Wrist movement" -> "Idle" // Dedicated wrist joint driver runs below.
     "Finger movement" -> "Thumbs up"
     "Hand gestures" -> "Point at the board"
     "Leg movement", "Walking" -> "Walk"
@@ -140,10 +142,10 @@ private fun TeacherModelPreview(
                     node.playAnimation("Write on the board", loop = true)
                 }
                 "Turn back" -> {
-                    node.playAnimation("Turn left 90°", loop = false)
+                    node.playAnimation("Turn right 90°", loop = false)
                     delay(900)
                     node.playingAnimations.clear()
-                    node.playAnimation("Turn left 90°", loop = false)
+                    node.playAnimation("Turn right 90°", loop = false)
                 }
                 else -> node.playAnimation(animationForPoint(selectedPoint), loop = true)
             }
