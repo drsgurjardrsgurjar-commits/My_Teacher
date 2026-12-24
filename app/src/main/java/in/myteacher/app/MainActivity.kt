@@ -512,10 +512,12 @@ private fun DigitalClassroomBoard() {
         if (!fullScreen) {
             Text("Page " + (pageNumber + 1) + " • Items: " + pageAssets.size + " • Board " + (boardIndex + 1), color = Color.White)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                TextButton(onClick = { selectedId?.let { id -> updateAsset(id) { it.copy(locked = !it.locked) } }; selectedId?.let { id -> val i=assets.indexOfFirst { it.id==id }; if(i>=0) assets[i]=assets[i].copy(locked=!assets[i].locked) } }, enabled = selectedId != null) { Text("Lock") }
+                TextButton(onClick = { selectedId?.let { id -> val i=assets.indexOfFirst { it.id==id }; if(i>=0){ snapshot(); assets[i]=assets[i].copy(locked=!assets[i].locked) } } }, enabled = selectedId != null) { Text("Lock / Unlock") }
                 TextButton(onClick = { selectedId?.let { id -> val a=assets.firstOrNull { it.id==id }; if(a!=null){ snapshot(); assets.add(a.copy(id=java.util.UUID.randomUUID().toString(),x=a.x+24f,y=a.y+24f,locked=false)) } } }, enabled = selectedId != null) { Text("Duplicate") }
                 TextButton(onClick = { selectedId?.let { id -> snapshot(); assets.removeAll { it.id==id }; selectedId=null } }, enabled = selectedId != null) { Text("Delete") }
                 TextButton(onClick = { selectedId?.let { id -> updateAsset(id) { it.copy(rotation=it.rotation+90f) } } }, enabled = selectedId != null) { Text("Rotate") }
+                TextButton(onClick = { selectedId?.let { id -> val i=assets.indexOfFirst { it.id==id }; if(i>0){ snapshot(); val item=assets.removeAt(i); assets.add(i-1,item) } } }, enabled = selectedId != null) { Text("Layer Up") }
+                TextButton(onClick = { selectedId?.let { id -> val i=assets.indexOfFirst { it.id==id }; if(i>=0 && i<assets.lastIndex){ snapshot(); val item=assets.removeAt(i); assets.add(i+1,item) } } }, enabled = selectedId != null) { Text("Layer Down") }
                 TextButton(onClick = { selectedId?.let { id -> updateAsset(id) { it.copy(scale=(it.scale*1.15f).coerceAtMost(3f)) } } }, enabled = selectedId != null) { Text("Resize +") }
                 TextButton(onClick = { selectedId?.let { id -> updateAsset(id) { it.copy(scale=(it.scale/1.15f).coerceAtLeast(.35f)) } } }, enabled = selectedId != null) { Text("Resize −") }
                 TextButton(onClick = { showTextDialog=true }, enabled = selectedId != null) { Text("Write") }
