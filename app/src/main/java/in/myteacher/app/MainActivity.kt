@@ -412,6 +412,7 @@ private fun DigitalClassroomBoard(teacherPoint: String = "Full body", teacherExp
     fun undoInk() { if (inkUndo.isNotEmpty()) { inkRedo.add(strokes.toList()); val old = inkUndo.removeAt(inkUndo.lastIndex); strokes.clear(); strokes.addAll(old) } }
     fun redoInk() { if (inkRedo.isNotEmpty()) { inkUndo.add(strokes.toList()); val next = inkRedo.removeAt(inkRedo.lastIndex); strokes.clear(); strokes.addAll(next) } }
     var activePoints by remember { mutableStateOf<List<Offset>>(emptyList()) }
+    var shapeStart by remember { mutableStateOf<Offset?>(null) }
     val undo = remember { mutableStateListOf<List<BoardAsset>>() }
     val redo = remember { mutableStateListOf<List<BoardAsset>>() }
     var restored by remember { mutableStateOf(false) }
@@ -534,6 +535,11 @@ private fun DigitalClassroomBoard(teacherPoint: String = "Full body", teacherExp
             }
             Column(Modifier.fillMaxWidth().background(Color(0xFF303842), RoundedCornerShape(8.dp)).padding(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text("INK COLOUR — selected colour is used on the board", color = Color.White)
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                    items(listOf("PEN", "ERASER", "LINE", "RECTANGLE", "CIRCLE", "TRIANGLE", "ARROW")) { tool ->
+                        FilterChip(selected = drawTool == tool, onClick = { drawTool = tool }, label = { Text(tool) })
+                    }
+                }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     listOf(Color.Black, Color.Red, Color(0xFF1565C0), Color(0xFF2E7D32), Color(0xFFFFA000), Color(0xFF8E24AA), Color(0xFFE91E63), Color.White).forEach { swatch ->
                         Box(Modifier.size(30.dp).clip(RoundedCornerShape(6.dp)).background(swatch).border(if (selectedInkColor == swatch) 3.dp else 1.dp, if (selectedInkColor == swatch) Color.Cyan else Color.Gray).clickable { selectedInkColor = swatch; inkHex = "#%06X".format(0xFFFFFF and swatch.toArgb()) })
@@ -594,14 +600,37 @@ private fun DigitalClassroomBoard(teacherPoint: String = "Full body", teacherExp
             if (assets.isEmpty()) Text("यहाँ Image, Video या PDF जोड़ें", Modifier.align(Alignment.Center), color = Color.DarkGray)
             Canvas(Modifier.fillMaxSize().then(if (drawTool == "SELECT") Modifier else Modifier.pointerInput(drawTool) {
                 detectDragGestures(
-                    onDragStart = { start -> if (drawTool == "PEN") { snapshotInk(); activePoints = listOf(start) } else if (drawTool == "ERASER") snapshotInk() },
+                    onDragStart = { start ->
+                        when (drawTool) {
+                            "PEN" -> { snapshotInk(); activePoints = listOf(start) }
+                            "ERASER" -> snapshotInk()
+                            "LINE", "RECTANGLE", "CIRCLE", "TRIANGLE", "ARROW" -> { snapshotInk(); shapeStart = start }
+                        }
+                    },
                     onDrag = { change, _ ->
                         val p = change.position
                         if (drawTool == "PEN") activePoints = activePoints + p
                         else if (drawTool == "ERASER") { val kept = strokes.filterNot { stroke -> stroke.points.any { (it - p).getDistance() < 24f } }; strokes.clear(); strokes.addAll(kept) }
                         change.consume()
                     },
-                    onDragEnd = { if (drawTool == "PEN" && activePoints.size > 1) strokes.add(BoardStroke(activePoints, selectedInkColor.copy(alpha = inkAlpha), inkWidth)); activePoints = emptyList() }
+                    onDragEnd = {
+                        if (drawTool == "PEN" && activePoints.size > 1) strokes.add(BoardStroke(activePoints, selectedInkColor.copy(alpha = inkAlpha), inkWidth))
+                        val start = shapeStart
+                        if (start != null && drawTool in listOf("LINE", "RECTANGLE", "CIRCLE", "TRIANGLE", "ARROW")) {
+                            val end = activePoints.lastOrNull() ?: start
+                            val left = minOf(start.x, end.x); val right = maxOf(start.x, end.x)
+                            val top = minOf(start.y, end.y); val bottom = maxOf(start.y, end.y)
+                            val pts = when (drawTool) {
+                                "LINE" -> listOf(start, end)
+                                "RECTANGLE" -> listOf(Offset(left,top),Offset(right,top),Offset(right,bottom),Offset(left,bottom),Offset(left,top))
+                                "TRIANGLE" -> listOf(Offset((left+right)/2,top),Offset(right,bottom),Offset(left,bottom),Offset((left+right)/2,top))
+                                "CIRCLE" -> (0..72).map { n -> val a=n*2.0*Math.PI/72.0; Offset((left+right)/2f+((right-left)/2f*kotlin.math.cos(a)).toFloat(),(top+bottom)/2f+((bottom-top)/2f*kotlin.math.sin(a)).toFloat()) }
+                                else -> listOf(start,end,Offset(end.x-18f,end.y-8f),end,Offset(end.x-8f,end.y-18f))
+                            }
+                            if (pts.size > 1) strokes.add(BoardStroke(pts, selectedInkColor.copy(alpha=inkAlpha), inkWidth))
+                        }
+                        shapeStart = null; activePoints = emptyList()
+                    }
                 )
             })) {
                 (strokes.toList() + listOfNotNull(if (activePoints.size > 1) BoardStroke(activePoints, selectedInkColor.copy(alpha = inkAlpha), inkWidth) else null)).forEach { stroke ->
