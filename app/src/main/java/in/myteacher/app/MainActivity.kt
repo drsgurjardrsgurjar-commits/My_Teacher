@@ -455,6 +455,8 @@ private fun DigitalClassroomBoard(teacherPoint: String = "Full body", teacherExp
     var boardPanY by remember { mutableFloatStateOf(0f) }
     var showTextDialog by remember { mutableStateOf(false) }
     var showFormulaDialog by remember { mutableStateOf(false) }
+    var showGeometryDialog by remember { mutableStateOf(false) }
+    var geometryChoice by remember { mutableStateOf("Triangle (ABC)") }
     var formulaDraft by remember { mutableStateOf("") }
     var textDraft by remember { mutableStateOf("") }
     var textSizeSp by remember { mutableFloatStateOf(22f) }
@@ -863,6 +865,7 @@ private fun DigitalClassroomBoard(teacherPoint: String = "Full body", teacherExp
                 TextButton(onClick = { selectedId?.let { id -> updateAsset(id) { it.copy(scale=(it.scale/1.15f).coerceAtLeast(.35f)) } } }, enabled = selectedId != null) { Text("Resize −") }
                 TextButton(onClick = { selectedId?.let { id -> assets.firstOrNull { it.id == id && it.kind == BoardAssetKind.TEXT }?.let { textDraft = it.caption; textSizeSp = it.textSizeSp; textColorArgb = it.textColorArgb; textBackgroundArgb = it.textBackgroundArgb } }; showTextDialog=true }) { Text("Add / Edit Text") }
                 TextButton(onClick = { formulaDraft = ""; showFormulaDialog = true }) { Text("Formula Editor") }
+                TextButton(onClick = { showGeometryDialog = true }) { Text("Geometry Tools") }
             }
             if (cropMode && selectedId != null) {
                 val cropIndex = assets.indexOfFirst { it.id == selectedId }
@@ -890,6 +893,47 @@ private fun DigitalClassroomBoard(teacherPoint: String = "Full body", teacherExp
             }
         }
     }
+    if (showGeometryDialog) AlertDialog(
+        onDismissRequest = { showGeometryDialog = false },
+        title = { Text("Geometry Tools") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf("Triangle (ABC)", "Right angle (90°)", "Parallel lines", "Angle (∠ABC)", "Circle with radius").forEach { option ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        RadioButton(selected = geometryChoice == option, onClick = { geometryChoice = option })
+                        Text(option)
+                    }
+                }
+                Text("चुना हुआ diagram current board page पर बनेगा।", style = MaterialTheme.typography.bodySmall)
+            }
+        },
+        confirmButton = { TextButton(onClick = {
+            snapshotInk()
+            snapshot()
+            val blue = Color(0xFF1565C0)
+            val a = Offset(110f, 300f); val b = Offset(390f, 300f); val c = Offset(250f, 75f)
+            val paths: List<List<Offset>> = when (geometryChoice) {
+                "Triangle (ABC)" -> listOf(listOf(a,b,c,a))
+                "Right angle (90°)" -> listOf(listOf(Offset(120f,310f),Offset(120f,100f),Offset(360f,100f)), listOf(Offset(120f,270f),Offset(160f,270f),Offset(160f,310f)))
+                "Parallel lines" -> listOf(listOf(Offset(90f,150f),Offset(420f,150f)), listOf(Offset(90f,280f),Offset(420f,280f)), listOf(Offset(180f,100f),Offset(240f,330f)))
+                "Angle (∠ABC)" -> listOf(listOf(Offset(130f,300f),Offset(250f,300f),Offset(370f,110f)), (0..24).map { n -> val t=n/24f; val angle=t * (-Math.PI/3.0); Offset(250f+55f*kotlin.math.cos(angle).toFloat(),300f+55f*kotlin.math.sin(angle).toFloat()) })
+                else -> listOf((0..72).map { n -> val angle=n*2.0*Math.PI/72.0; Offset(250f+115f*kotlin.math.cos(angle).toFloat(),190f+115f*kotlin.math.sin(angle).toFloat()) }, listOf(Offset(250f,190f),Offset(365f,190f)))
+            }
+            paths.forEach { points -> if (points.size > 1) strokes.add(BoardStroke(points, blue, 4f, pageNumber)) }
+            val labels = when (geometryChoice) {
+                "Triangle (ABC)" -> listOf("A" to Offset(90f,300f), "B" to Offset(395f,300f), "C" to Offset(250f,45f))
+                "Right angle (90°)" -> listOf("90°" to Offset(165f,275f))
+                "Parallel lines" -> listOf("l" to Offset(70f,140f), "m" to Offset(70f,270f))
+                "Angle (∠ABC)" -> listOf("B" to Offset(235f,315f), "A" to Offset(115f,305f), "C" to Offset(375f,90f))
+                else -> listOf("O" to Offset(260f,195f), "r" to Offset(305f,165f))
+            }
+            labels.forEach { (label, pos) -> assets.add(BoardAsset(java.util.UUID.randomUUID().toString(), Uri.EMPTY, BoardAssetKind.TEXT, x=pos.x, y=pos.y, caption=label, pageNumber=pageNumber, textSizeSp=20f, textColorArgb=blue.toArgb(), textBackgroundArgb=android.graphics.Color.TRANSPARENT)) }
+            selectedId = assets.lastOrNull()?.id
+            showGeometryDialog = false
+        }) { Text("Insert Diagram") } },
+        dismissButton = { TextButton(onClick = { showGeometryDialog = false }) { Text("Cancel") } }
+    )
+
     if (showFormulaDialog) AlertDialog(
         onDismissRequest = { showFormulaDialog = false },
         title = { Text("Formula Editor") },
