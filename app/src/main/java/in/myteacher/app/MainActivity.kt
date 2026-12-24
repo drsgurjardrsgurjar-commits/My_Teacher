@@ -387,7 +387,7 @@ private fun DigitalClassroomBoard() {
             val rendered = runCatching { renderPdfPages(context, uri) }.getOrDefault(emptyList())
             pdfBitmaps[key] = rendered
             rendered.indices.forEach { page ->
-                assets.add(BoardAsset(java.util.UUID.randomUUID().toString(), uri, kind, page, caption = "PDF page ${page + 1}"))
+                assets.add(BoardAsset(java.util.UUID.randomUUID().toString(), uri, kind, page, caption = "PDF page ${page + 1}", pageNumber = page))
             }
         } else assets.add(BoardAsset(java.util.UUID.randomUUID().toString(), uri, kind, caption = kind.name, pageNumber = pageNumber))
         selectedId = assets.lastOrNull()?.id
