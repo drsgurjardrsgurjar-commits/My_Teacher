@@ -316,7 +316,8 @@ private data class BoardAsset(
     val rotation: Float = 0f,
     val locked: Boolean = false,
     val caption: String = "",
-    val cropped: Boolean = false
+    val cropped: Boolean = false,
+    val pageNumber: Int = 0
 )
 
 private fun renderPdfPages(context: android.content.Context, uri: Uri): List<Bitmap> {
@@ -359,7 +360,9 @@ private fun DigitalClassroomBoard() {
     val context = LocalContext.current
     val boards = remember { mutableStateListOf(mutableStateListOf<BoardAsset>()) }
     var boardIndex by remember { mutableIntStateOf(0) }
+    var pageNumber by remember { mutableIntStateOf(0) }
     val assets = boards[boardIndex]
+    val pageAssets = assets.filter { it.pageNumber == pageNumber }
     val pdfBitmaps = remember { mutableStateMapOf<String, List<Bitmap>>() }
     var selectedId by remember { mutableStateOf<String?>(null) }
     var fullScreen by remember { mutableStateOf(false) }
@@ -383,7 +386,7 @@ private fun DigitalClassroomBoard() {
             rendered.indices.forEach { page ->
                 assets.add(BoardAsset(java.util.UUID.randomUUID().toString(), uri, kind, page, caption = "PDF page ${page + 1}"))
             }
-        } else assets.add(BoardAsset(java.util.UUID.randomUUID().toString(), uri, kind, caption = kind.name))
+        } else assets.add(BoardAsset(java.util.UUID.randomUUID().toString(), uri, kind, caption = kind.name, pageNumber = pageNumber))
         selectedId = assets.lastOrNull()?.id
     }
 
@@ -439,7 +442,7 @@ private fun DigitalClassroomBoard() {
             }
         }
         Box(Modifier.weight(1f).fillMaxWidth().background(Color(0xFFFDFDFD))) {
-            assets.forEach { asset ->
+            pageAssets.forEach { asset ->
                 val isSelected = selectedId == asset.id
                 val w = if (asset.kind == BoardAssetKind.VIDEO) 220.dp else 240.dp
                 val h = if (asset.kind == BoardAssetKind.VIDEO) 140.dp else 180.dp
@@ -467,7 +470,7 @@ private fun DigitalClassroomBoard() {
             if (assets.isEmpty()) Text("यहाँ Image, Video या PDF जोड़ें", Modifier.align(Alignment.Center), color = Color.DarkGray)
         }
         if (!fullScreen) {
-            Text("Page/Items: ${assets.size}  •  Board ${boardIndex + 1}", color = Color.White)
+            Text("Page " + (pageNumber + 1) + " • Items: " + pageAssets.size + " • Board " + (boardIndex + 1), color = Color.White)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 TextButton(onClick = { selectedId?.let { id -> updateAsset(id) { it.copy(locked = !it.locked) } }; selectedId?.let { id -> val i=assets.indexOfFirst { it.id==id }; if(i>=0) assets[i]=assets[i].copy(locked=!assets[i].locked) } }, enabled = selectedId != null) { Text("Lock") }
                 TextButton(onClick = { selectedId?.let { id -> val a=assets.firstOrNull { it.id==id }; if(a!=null){ snapshot(); assets.add(a.copy(id=java.util.UUID.randomUUID().toString(),x=a.x+24f,y=a.y+24f,locked=false)) } } }, enabled = selectedId != null) { Text("Duplicate") }
