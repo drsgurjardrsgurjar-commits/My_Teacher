@@ -2,6 +2,7 @@ package `in`.myteacher.app
 
 import android.net.Uri
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.pdf.PdfRenderer
 import android.os.ParcelFileDescriptor
 import android.widget.VideoView
@@ -322,6 +323,10 @@ private data class BoardAsset(
     val locked: Boolean = false,
     val caption: String = "",
     val cropped: Boolean = false,
+    val cropLeft: Float = 0f,
+    val cropTop: Float = 0f,
+    val cropRight: Float = 1f,
+    val cropBottom: Float = 1f,
     val pageNumber: Int = 0
 )
 
@@ -347,7 +352,24 @@ private fun renderPdfPages(context: android.content.Context, uri: Uri): List<Bit
 @Composable
 private fun BoardAssetView(asset: BoardAsset, pdfBitmaps: Map<String, List<Bitmap>>, modifier: Modifier = Modifier) {
     when (asset.kind) {
-        BoardAssetKind.IMAGE -> AsyncImage(asset.uri, asset.caption, modifier, contentScale = if (asset.cropped) ContentScale.Crop else ContentScale.Fit)
+        BoardAssetKind.IMAGE -> {
+            val bitmap = remember(asset.uri, asset.cropLeft, asset.cropTop, asset.cropRight, asset.cropBottom) {
+                runCatching {
+                    context.contentResolver.openInputStream(asset.uri)?.use { input ->
+                        val source = BitmapFactory.decodeStream(input)
+                        if (source == null) null else {
+                            val left = (source.width * asset.cropLeft).toInt().coerceIn(0, source.width - 1)
+                            val top = (source.height * asset.cropTop).toInt().coerceIn(0, source.height - 1)
+                            val right = (source.width * asset.cropRight).toInt().coerceIn(left + 1, source.width)
+                            val bottom = (source.height * asset.cropBottom).toInt().coerceIn(top + 1, source.height)
+                            Bitmap.createBitmap(source, left, top, right - left, bottom - top)
+                        }
+                    }
+                }.getOrNull()
+            }
+            if (bitmap != null) androidx.compose.foundation.Image(bitmap.asImageBitmap(), asset.caption, modifier, contentScale = ContentScale.Fit)
+            else AsyncImage(asset.uri, asset.caption, modifier, contentScale = ContentScale.Fit)
+        }
         BoardAssetKind.VIDEO -> AndroidView(
             factory = { context -> VideoView(context).apply { setVideoURI(asset.uri); setOnPreparedListener { it.isLooping = true; start() } } },
             modifier = modifier
@@ -430,7 +452,9 @@ private fun DigitalClassroomBoard() {
                             pdfPage = item.optInt("page"), x = item.optDouble("x").toFloat(), y = item.optDouble("y").toFloat(),
                             scale = item.optDouble("scale", 1.0).toFloat(), rotation = item.optDouble("rotation").toFloat(),
                             locked = item.optBoolean("locked"), caption = item.optString("caption"),
-                            cropped = item.optBoolean("cropped"), pageNumber = item.optInt("pageNumber")
+                            cropped = item.optBoolean("cropped"), cropLeft = item.optDouble("cropLeft", 0.0).toFloat(),
+                            cropTop = item.optDouble("cropTop", 0.0).toFloat(), cropRight = item.optDouble("cropRight", 1.0).toFloat(),
+                            cropBottom = item.optDouble("cropBottom", 1.0).toFloat(), pageNumber = item.optInt("pageNumber")
                         ))
                     }
                     boards.add(board)
@@ -462,7 +486,8 @@ private fun DigitalClassroomBoard() {
                         .put("page", item.pdfPage).put("x", item.x).put("y", item.y)
                         .put("scale", item.scale).put("rotation", item.rotation)
                         .put("locked", item.locked).put("caption", item.caption)
-                        .put("cropped", item.cropped).put("pageNumber", item.pageNumber))
+                        .put("cropped", item.cropped).put("cropLeft", item.cropLeft).put("cropTop", item.cropTop)
+                        .put("cropRight", item.cropRight).put("cropBottom", item.cropBottom).put("pageNumber", item.pageNumber))
                 }
                 boardArray.put(arr)
             }
@@ -566,9 +591,27 @@ private fun DigitalClassroomBoard() {
                 TextButton(onClick = { selectedId?.let { id -> updateAsset(id) { it.copy(scale=(it.scale/1.15f).coerceAtLeast(.35f)) } } }, enabled = selectedId != null) { Text("Resize −") }
                 TextButton(onClick = { showTextDialog=true }) { Text("Add Text / Write") }
             }
+            if (cropMode && selectedId != null) {
+                val cropIndex = assets.indexOfFirst { it.id == selectedId }
+                if (cropIndex >= 0 && assets[cropIndex].kind == BoardAssetKind.IMAGE) {
+                    val item = assets[cropIndex]
+                    Column(Modifier.fillMaxWidth().background(Color(0xFF303842)).padding(8.dp)) {
+                        Text("Crop area — adjust edges", color = Color.White)
+                        Text("Left", color = Color.White)
+                        Slider(item.cropLeft, { v -> updateAsset(item.id) { it.copy(cropLeft=v.coerceAtMost(item.cropRight-0.05f)) } }, valueRange=0f..0.9f)
+                        Text("Top", color = Color.White)
+                        Slider(item.cropTop, { v -> updateAsset(item.id) { it.copy(cropTop=v.coerceAtMost(item.cropBottom-0.05f)) } }, valueRange=0f..0.9f)
+                        Text("Right", color = Color.White)
+                        Slider(item.cropRight, { v -> updateAsset(item.id) { it.copy(cropRight=v.coerceAtLeast(item.cropLeft+0.05f)) } }, valueRange=0.1f..1f)
+                        Text("Bottom", color = Color.White)
+                        Slider(item.cropBottom, { v -> updateAsset(item.id) { it.copy(cropBottom=v.coerceAtLeast(item.cropTop+0.05f)) } }, valueRange=0.1f..1f)
+                    }
+                }
+            }
             if (selectedId != null) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    TextButton(onClick = { selectedId?.let { id -> updateAsset(id) { it.copy(cropped = !it.cropped) } } }, enabled = selectedId != null) { Text("Crop / Fit") }
+                    TextButton(onClick = { cropMode = !cropMode }, enabled = selectedId != null) { Text(if (cropMode) "Close Crop" else "Crop Image") }
+                    TextButton(onClick = { selectedId?.let { id -> updateAsset(id) { it.copy(cropLeft=0f,cropTop=0f,cropRight=1f,cropBottom=1f) } } }, enabled = selectedId != null) { Text("Reset Crop") }
                     Text("Selected item: ${assets.indexOfFirst { it.id == selectedId } + 1}", color = Color.White)
                 }
             }
