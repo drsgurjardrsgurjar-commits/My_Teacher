@@ -378,8 +378,12 @@ private data class BoardAsset(
 )
 
 private fun renderPdfPages(context: android.content.Context, uri: Uri): List<Bitmap> {
-    val fd = context.contentResolver.openFileDescriptor(uri, "r") ?: return emptyList()
-    fd.use { parcel ->
+    val descriptor = if (uri.scheme == "file") {
+        ParcelFileDescriptor.open(File(uri.path ?: return emptyList()), ParcelFileDescriptor.MODE_READ_ONLY)
+    } else {
+        context.contentResolver.openFileDescriptor(uri, "r")
+    } ?: return emptyList()
+    descriptor.use { parcel ->
         PdfRenderer(parcel).use { renderer ->
             val result = mutableListOf<Bitmap>()
             for (index in 0 until renderer.pageCount) {
@@ -481,11 +485,20 @@ private fun DigitalClassroomBoard(teacherPoint: String = "Full body", teacherExp
     fun addAsset(uri: Uri, kind: BoardAssetKind) {
         snapshot()
         if (kind == BoardAssetKind.PDF_PAGE) {
-            val key = uri.toString()
-            val rendered = runCatching { renderPdfPages(context, uri) }.getOrDefault(emptyList())
+            // Keep an app-private copy so the PDF remains readable after provider permissions expire.
+            val localPdf = runCatching {
+                val folder = File(context.filesDir, "pdf_sources").apply { mkdirs() }
+                val target = File(folder, "${java.util.UUID.randomUUID()}.pdf")
+                context.contentResolver.openInputStream(uri)?.use { input ->
+                    target.outputStream().use { output -> input.copyTo(output) }
+                } ?: error("Cannot read selected PDF")
+                Uri.fromFile(target)
+            }.getOrElse { uri }
+            val key = localPdf.toString()
+            val rendered = runCatching { renderPdfPages(context, localPdf) }.getOrDefault(emptyList())
             pdfBitmaps[key] = rendered
             rendered.indices.forEach { page ->
-                assets.add(BoardAsset(java.util.UUID.randomUUID().toString(), uri, kind, page, caption = "PDF page ${page + 1}", pageNumber = page))
+                assets.add(BoardAsset(java.util.UUID.randomUUID().toString(), localPdf, kind, page, caption = "PDF page ${page + 1}", pageNumber = page))
             }
         } else assets.add(BoardAsset(java.util.UUID.randomUUID().toString(), uri, kind, caption = kind.name, pageNumber = pageNumber))
         selectedId = assets.lastOrNull()?.id
@@ -529,6 +542,15 @@ private fun DigitalClassroomBoard(teacherPoint: String = "Full body", teacherExp
                     boards.add(board)
                 }
                 if (boards.isEmpty()) boards.add(mutableStateListOf())
+                // Rebuild PDF page bitmaps from the app-private copies saved in board assets.
+                boards.flatMap { it.toList() }
+                    .filter { it.kind == BoardAssetKind.PDF_PAGE }
+                    .map { it.uri }
+                    .distinctBy { it.toString() }
+                    .forEach { pdfUri ->
+                        val restoredPages = runCatching { renderPdfPages(context, pdfUri) }.getOrDefault(emptyList())
+                        if (restoredPages.isNotEmpty()) pdfBitmaps[pdfUri.toString()] = restoredPages
+                    }
                 boardIndex = root.optInt("active", 0).coerceIn(0, boards.lastIndex)
                 pageNumber = root.optInt("activePage", 0).coerceAtLeast(0)
                 val savedInk = root.optJSONArray("ink") ?: JSONArray()
