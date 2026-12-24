@@ -47,6 +47,9 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.draw.border
+import kotlin.math.roundToInt
 import coil.compose.AsyncImage
 import io.github.sceneview.SceneView
 import io.github.sceneview.rememberModelInstance
@@ -312,7 +315,8 @@ private data class BoardAsset(
     val scale: Float = 1f,
     val rotation: Float = 0f,
     val locked: Boolean = false,
-    val caption: String = ""
+    val caption: String = "",
+    val cropped: Boolean = false
 )
 
 private fun renderPdfPages(context: android.content.Context, uri: Uri): List<Bitmap> {
@@ -337,7 +341,7 @@ private fun renderPdfPages(context: android.content.Context, uri: Uri): List<Bit
 @Composable
 private fun BoardAssetView(asset: BoardAsset, pdfBitmaps: Map<String, List<Bitmap>>, modifier: Modifier = Modifier) {
     when (asset.kind) {
-        BoardAssetKind.IMAGE -> AsyncImage(asset.uri, asset.caption, modifier, contentScale = ContentScale.Fit)
+        BoardAssetKind.IMAGE -> AsyncImage(asset.uri, asset.caption, modifier, contentScale = if (asset.cropped) ContentScale.Crop else ContentScale.Fit)
         BoardAssetKind.VIDEO -> AndroidView(
             factory = { context -> VideoView(context).apply { setVideoURI(asset.uri); setOnPreparedListener { it.isLooping = true; start() } } },
             modifier = modifier
@@ -456,6 +460,7 @@ private fun DigitalClassroomBoard() {
                         .clickable { selectedId = asset.id }
                 ) {
                     BoardAssetView(asset, pdfBitmaps, Modifier.fillMaxSize())
+                    if (asset.caption.isNotBlank() && asset.caption != "IMAGE" && asset.caption != "VIDEO" && !asset.caption.startsWith("PDF page ")) { Text(asset.caption, Modifier.align(Alignment.BottomStart).fillMaxWidth().background(Color(0xAAFFFFFF)).padding(5.dp), color = Color.Black) }
                     if (isSelected) Text("Selected", Modifier.align(Alignment.TopStart).background(Color(0xAA1976D2)).padding(3.dp), color = Color.White, fontSize = 10.sp)
                 }
             }
@@ -474,7 +479,7 @@ private fun DigitalClassroomBoard() {
             }
             if (selectedId != null) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    TextButton(onClick = { cropMode = !cropMode }) { Text(if (cropMode) "Crop mode ON" else "Crop") }
+                    TextButton(onClick = { selectedId?.let { id -> updateAsset(id) { it.copy(cropped = !it.cropped) } } }, enabled = selectedId != null) { Text("Crop / Fit") }
                     Text("Selected item: ${assets.indexOfFirst { it.id == selectedId } + 1}", color = Color.White)
                 }
             }
