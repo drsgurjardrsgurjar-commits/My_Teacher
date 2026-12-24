@@ -350,7 +350,10 @@ private data class BoardAsset(
     val cropRight: Float = 1f,
     val cropBottom: Float = 1f,
     val pageNumber: Int = 0,
-    val groupId: String? = null
+    val groupId: String? = null,
+    val textSizeSp: Float = 22f,
+    val textColorArgb: Int = android.graphics.Color.BLACK,
+    val textBackgroundArgb: Int = android.graphics.Color.WHITE
 )
 
 private fun renderPdfPages(context: android.content.Context, uri: Uri): List<Bitmap> {
@@ -403,7 +406,7 @@ private fun BoardAssetView(asset: BoardAsset, pdfBitmaps: Map<String, List<Bitma
             if (bitmap != null) androidx.compose.foundation.Image(bitmap.asImageBitmap(), asset.caption, modifier, contentScale = ContentScale.Fit)
                 else Box(modifier, contentAlignment = Alignment.Center) { Text("PDF page loading…") }
         }
-        BoardAssetKind.TEXT -> Box(modifier.background(Color.White).padding(8.dp), contentAlignment = Alignment.CenterStart) { Text(asset.caption, color = Color.Black, fontSize = 22.sp) }
+        BoardAssetKind.TEXT -> Box(modifier.background(Color(asset.textBackgroundArgb)).padding(8.dp), contentAlignment = Alignment.CenterStart) { Text(asset.caption, color = Color(asset.textColorArgb), fontSize = asset.textSizeSp.sp) }
     }
 }
 
@@ -426,6 +429,9 @@ private fun DigitalClassroomBoard(teacherPoint: String = "Full body", teacherExp
     var boardPanY by remember { mutableFloatStateOf(0f) }
     var showTextDialog by remember { mutableStateOf(false) }
     var textDraft by remember { mutableStateOf("") }
+    var textSizeSp by remember { mutableFloatStateOf(22f) }
+    var textColorArgb by remember { mutableIntStateOf(android.graphics.Color.BLACK) }
+    var textBackgroundArgb by remember { mutableIntStateOf(android.graphics.Color.WHITE) }
     var cropMode by remember { mutableStateOf(false) }
     var drawTool by remember { mutableStateOf("SELECT") }
     var selectedInkColor by remember { mutableStateOf(Color.Black) }
@@ -495,7 +501,7 @@ private fun DigitalClassroomBoard(teacherPoint: String = "Full body", teacherExp
                             locked = item.optBoolean("locked"), caption = item.optString("caption"),
                             cropped = item.optBoolean("cropped"), cropLeft = item.optDouble("cropLeft", 0.0).toFloat(),
                             cropTop = item.optDouble("cropTop", 0.0).toFloat(), cropRight = item.optDouble("cropRight", 1.0).toFloat(),
-                            cropBottom = item.optDouble("cropBottom", 1.0).toFloat(), pageNumber = item.optInt("pageNumber"), groupId = item.optString("groupId").takeIf { it.isNotBlank() }
+                            cropBottom = item.optDouble("cropBottom", 1.0).toFloat(), pageNumber = item.optInt("pageNumber"), groupId = item.optString("groupId").takeIf { it.isNotBlank() }, textSizeSp = item.optDouble("textSizeSp", 22.0).toFloat(), textColorArgb = item.optInt("textColorArgb", android.graphics.Color.BLACK), textBackgroundArgb = item.optInt("textBackgroundArgb", android.graphics.Color.WHITE)
                         ))
                     }
                     boards.add(board)
@@ -530,7 +536,7 @@ private fun DigitalClassroomBoard(teacherPoint: String = "Full body", teacherExp
                         .put("scale", item.scale).put("rotation", item.rotation)
                         .put("locked", item.locked).put("caption", item.caption)
                         .put("cropped", item.cropped).put("cropLeft", item.cropLeft).put("cropTop", item.cropTop)
-                        .put("cropRight", item.cropRight).put("cropBottom", item.cropBottom).put("pageNumber", item.pageNumber).put("groupId", item.groupId ?: ""))
+                        .put("cropRight", item.cropRight).put("cropBottom", item.cropBottom).put("pageNumber", item.pageNumber).put("groupId", item.groupId ?: "").put("textSizeSp", item.textSizeSp).put("textColorArgb", item.textColorArgb).put("textBackgroundArgb", item.textBackgroundArgb))
                 }
                 boardArray.put(arr)
             }
@@ -747,7 +753,7 @@ private fun DigitalClassroomBoard(teacherPoint: String = "Full body", teacherExp
                 TextButton(onClick = { selectedId?.let { id -> val i=assets.indexOfFirst { it.id==id }; if(i>=0 && i<assets.lastIndex){ snapshot(); val item=assets.removeAt(i); assets.add(i+1,item) } } }, enabled = selectedId != null) { Text("Layer Down") }
                 TextButton(onClick = { selectedId?.let { id -> updateAsset(id) { it.copy(scale=(it.scale*1.15f).coerceAtMost(3f)) } } }, enabled = selectedId != null) { Text("Resize +") }
                 TextButton(onClick = { selectedId?.let { id -> updateAsset(id) { it.copy(scale=(it.scale/1.15f).coerceAtLeast(.35f)) } } }, enabled = selectedId != null) { Text("Resize −") }
-                TextButton(onClick = { showTextDialog=true }) { Text("Add Text / Write") }
+                TextButton(onClick = { selectedId?.let { id -> assets.firstOrNull { it.id == id && it.kind == BoardAssetKind.TEXT }?.let { textDraft = it.caption; textSizeSp = it.textSizeSp; textColorArgb = it.textColorArgb; textBackgroundArgb = it.textBackgroundArgb } }; showTextDialog=true }) { Text("Add / Edit Text") }
             }
             if (cropMode && selectedId != null) {
                 val cropIndex = assets.indexOfFirst { it.id == selectedId }
@@ -778,16 +784,34 @@ private fun DigitalClassroomBoard(teacherPoint: String = "Full body", teacherExp
     if (showTextDialog) AlertDialog(
         onDismissRequest = { showTextDialog=false },
         title = { Text("Board text") },
-        text = { OutlinedTextField(textDraft, { textDraft=it }, label={ Text("Text") }) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(textDraft, { textDraft=it }, label={ Text("Text") }, minLines=3)
+                Text("Font size: ${textSizeSp.toInt()} sp")
+                Slider(value=textSizeSp, onValueChange={ textSizeSp=it }, valueRange=12f..56f)
+                Text("Text colour")
+                Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                    listOf(android.graphics.Color.BLACK, android.graphics.Color.RED, android.graphics.Color.BLUE, android.graphics.Color.rgb(0,128,0), android.graphics.Color.rgb(255,140,0), android.graphics.Color.WHITE).forEach { value ->
+                        Box(Modifier.size(28.dp).clip(RoundedCornerShape(5.dp)).background(Color(value)).border(1.dp, Color.Gray, RoundedCornerShape(5.dp)).clickable { textColorArgb=value })
+                    }
+                }
+                Text("Text background")
+                Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                    listOf(android.graphics.Color.WHITE, android.graphics.Color.YELLOW, android.graphics.Color.LTGRAY, android.graphics.Color.TRANSPARENT).forEach { value ->
+                        Box(Modifier.size(28.dp).clip(RoundedCornerShape(5.dp)).background(Color(value)).border(1.dp, Color.Gray, RoundedCornerShape(5.dp)).clickable { textBackgroundArgb=value })
+                    }
+                }
+            }
+        },
         confirmButton = { TextButton(onClick = {
             if (textDraft.isNotBlank()) {
                 val id = selectedId
                 val index = assets.indexOfFirst { it.id == id }
                 if (index >= 0 && assets[index].kind != BoardAssetKind.TEXT) {
-                    snapshot(); assets[index] = assets[index].copy(caption = textDraft)
+                    snapshot(); assets[index] = assets[index].copy(caption = textDraft, textSizeSp = textSizeSp, textColorArgb = textColorArgb, textBackgroundArgb = textBackgroundArgb)
                 } else {
                     snapshot()
-                    assets.add(BoardAsset(java.util.UUID.randomUUID().toString(), Uri.EMPTY, BoardAssetKind.TEXT, x = 40f, y = 40f, caption = textDraft, pageNumber = pageNumber))
+                    assets.add(BoardAsset(java.util.UUID.randomUUID().toString(), Uri.EMPTY, BoardAssetKind.TEXT, x = 40f, y = 40f, caption = textDraft, pageNumber = pageNumber, textSizeSp = textSizeSp, textColorArgb = textColorArgb, textBackgroundArgb = textBackgroundArgb))
                     selectedId = assets.last().id
                 }
             }
