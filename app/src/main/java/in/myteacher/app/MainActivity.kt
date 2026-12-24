@@ -421,6 +421,9 @@ private fun DigitalClassroomBoard(teacherPoint: String = "Full body", teacherExp
     var multiSelect by remember { mutableStateOf(false) }
     var copiedAsset by remember { mutableStateOf<BoardAsset?>(null) }
     var fullScreen by remember { mutableStateOf(false) }
+    var boardZoom by remember { mutableFloatStateOf(1f) }
+    var boardPanX by remember { mutableFloatStateOf(0f) }
+    var boardPanY by remember { mutableFloatStateOf(0f) }
     var showTextDialog by remember { mutableStateOf(false) }
     var textDraft by remember { mutableStateOf("") }
     var cropMode by remember { mutableStateOf(false) }
@@ -561,7 +564,7 @@ private fun DigitalClassroomBoard(teacherPoint: String = "Full body", teacherExp
             Column(Modifier.fillMaxWidth().background(Color(0xFF303842), RoundedCornerShape(8.dp)).padding(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text("INK COLOUR — selected colour is used on the board", color = Color.White)
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                    items(listOf("PEN", "MARKER", "HIGHLIGHTER", "ERASER", "FULL ERASER", "LINE", "DOTTED LINE", "UNDERLINE", "RECTANGLE", "CIRCLE", "TRIANGLE", "ARROW")) { tool ->
+                    items(listOf("SELECT", "PAN", "PEN", "MARKER", "HIGHLIGHTER", "ERASER", "FULL ERASER", "LINE", "DOTTED LINE", "UNDERLINE", "RECTANGLE", "CIRCLE", "TRIANGLE", "ARROW")) { tool ->
                         FilterChip(selected = drawTool == tool, onClick = {
                             if (tool == "FULL ERASER") { snapshotInk(); strokes.clear(); activePoints = emptyList(); drawTool = "SELECT" }
                             else drawTool = tool
@@ -584,6 +587,9 @@ private fun DigitalClassroomBoard(teacherPoint: String = "Full body", teacherExp
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 Button(onClick = { importMedia.launch(arrayOf("image/*", "video/*", "application/pdf")) }) { Text("Add image/video/PDF") }
+                OutlinedButton(onClick = { boardZoom = (boardZoom * 1.2f).coerceAtMost(3.5f) }) { Text("Zoom +") }
+                OutlinedButton(onClick = { boardZoom = (boardZoom / 1.2f).coerceAtLeast(0.5f) }) { Text("Zoom −") }
+                OutlinedButton(onClick = { boardZoom = 1f; boardPanX = 0f; boardPanY = 0f; drawTool = "SELECT" }) { Text("Reset View") }
                 OutlinedButton(onClick = { drawTool = if (drawTool == "PEN") "SELECT" else "PEN" }) { Text(if (drawTool == "PEN") "Pen ON" else "Pen") }
                 OutlinedButton(onClick = { drawTool = if (drawTool == "ERASER") "SELECT" else "ERASER" }) { Text(if (drawTool == "ERASER") "Eraser ON" else "Eraser") }
                 OutlinedButton(onClick = { snapshotInk(); strokes.clear(); activePoints = emptyList() }) { Text("Clear Ink") }
@@ -596,7 +602,14 @@ private fun DigitalClassroomBoard(teacherPoint: String = "Full body", teacherExp
         }
         Row(Modifier.fillMaxWidth().aspectRatio(16f / 9f), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             TeacherModelPreview(teacherPoint, teacherExpression, teacherAction, Modifier.weight(0.38f).fillMaxHeight())
-            Box(Modifier.weight(0.62f).fillMaxHeight().background(Color(0xFFFDFDFD))) {
+            Box(Modifier.weight(0.62f).fillMaxHeight().background(Color(0xFFFDFDFD))
+                .pointerInput(drawTool) {
+                    detectTransformGestures { _, pan, zoom, _ ->
+                        if (zoom != 1f) boardZoom = (boardZoom * zoom).coerceIn(0.5f, 3.5f)
+                        if (drawTool == "PAN") { boardPanX += pan.x; boardPanY += pan.y }
+                    }
+                }
+                .graphicsLayer { scaleX = boardZoom; scaleY = boardZoom; translationX = boardPanX; translationY = boardPanY }) {
             pageAssets.forEach { asset ->
                 val isSelected = selectedId == asset.id
                 val w = if (asset.kind == BoardAssetKind.VIDEO) 220.dp else 240.dp
@@ -642,7 +655,7 @@ private fun DigitalClassroomBoard(teacherPoint: String = "Full body", teacherExp
                 }
             }
             if (assets.isEmpty()) Text("यहाँ Image, Video या PDF जोड़ें", Modifier.align(Alignment.Center), color = Color.DarkGray)
-            Canvas(Modifier.fillMaxSize().then(if (drawTool == "SELECT") Modifier else Modifier.pointerInput(drawTool) {
+            Canvas(Modifier.fillMaxSize().then(if (drawTool == "SELECT" || drawTool == "PAN") Modifier else Modifier.pointerInput(drawTool) {
                 detectDragGestures(
                     onDragStart = { start ->
                         when (drawTool) {
