@@ -562,7 +562,45 @@ private fun DigitalClassroomBoard(teacherPoint: String = "Full body", teacherExp
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 TextButton(onClick = { pageNumber = (pageNumber - 1).coerceAtLeast(0); selectedId = null }, enabled = pageNumber > 0) { Text("Previous Page") }
                 Text("Page " + (pageNumber + 1), color = Color.White)
-                TextButton(onClick = { pageNumber++; selectedId = null }) { Text("Next Page +") }
+                TextButton(onClick = { pageNumber++; selectedId = null }) { Text("Next Page") }
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = {
+                    snapshot()
+                    snapshotInk()
+                    assets.indices.filter { assets[it].pageNumber >= pageNumber + 1 }.forEach { i ->
+                        assets[i] = assets[i].copy(pageNumber = assets[i].pageNumber + 1)
+                    }
+                    val shiftedInk = strokes.map { stroke ->
+                        if (stroke.pageNumber >= pageNumber + 1) stroke.copy(pageNumber = stroke.pageNumber + 1) else stroke
+                    }
+                    strokes.clear()
+                    strokes.addAll(shiftedInk)
+                    pageNumber += 1
+                    selectedId = null
+                    selectedIds.clear()
+                }) { Text("Insert Blank Page") }
+                OutlinedButton(
+                    enabled = pageNumber > 0 || assets.any { it.pageNumber > 0 } || strokes.any { it.pageNumber > 0 },
+                    onClick = {
+                        snapshot()
+                        snapshotInk()
+                        assets.removeAll { it.pageNumber == pageNumber }
+                        val remaining = assets.map { item ->
+                            if (item.pageNumber > pageNumber) item.copy(pageNumber = item.pageNumber - 1) else item
+                        }
+                        assets.clear()
+                        assets.addAll(remaining)
+                        val remainingInk = strokes.filter { it.pageNumber != pageNumber }.map { stroke ->
+                            if (stroke.pageNumber > pageNumber) stroke.copy(pageNumber = stroke.pageNumber - 1) else stroke
+                        }
+                        strokes.clear()
+                        strokes.addAll(remainingInk)
+                        pageNumber = (pageNumber - 1).coerceAtLeast(0)
+                        selectedId = null
+                        selectedIds.clear()
+                    }
+                ) { Text("Delete Current Page") }
             }
             LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 itemsIndexed(boards) { index, _ ->
