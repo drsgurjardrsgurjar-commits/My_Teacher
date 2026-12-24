@@ -39,6 +39,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -306,6 +307,8 @@ private fun TeacherModelPreview(
 
 private enum class BoardAssetKind { IMAGE, VIDEO, PDF_PAGE, TEXT }
 
+private data class BoardStroke(val points: List<Offset>, val color: Color = Color.Black, val width: Float = 4f)
+
 private data class BoardAsset(
     val id: String,
     val uri: Uri,
@@ -371,6 +374,9 @@ private fun DigitalClassroomBoard() {
     var showTextDialog by remember { mutableStateOf(false) }
     var textDraft by remember { mutableStateOf("") }
     var cropMode by remember { mutableStateOf(false) }
+    var drawTool by remember { mutableStateOf("SELECT") }
+    val strokes = remember { mutableStateListOf<BoardStroke>() }
+    var activePoints by remember { mutableStateOf<List<Offset>>(emptyList()) }
     val undo = remember { mutableStateListOf<List<BoardAsset>>() }
     val redo = remember { mutableStateListOf<List<BoardAsset>>() }
     var restored by remember { mutableStateOf(false) }
@@ -477,6 +483,9 @@ private fun DigitalClassroomBoard() {
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 Button(onClick = { importMedia.launch(arrayOf("image/*", "video/*", "application/pdf")) }) { Text("Add image/video/PDF") }
+                OutlinedButton(onClick = { drawTool = if (drawTool == "PEN") "SELECT" else "PEN" }) { Text(if (drawTool == "PEN") "Pen ON" else "Pen") }
+                OutlinedButton(onClick = { drawTool = if (drawTool == "ERASER") "SELECT" else "ERASER" }) { Text(if (drawTool == "ERASER") "Eraser ON" else "Eraser") }
+                OutlinedButton(onClick = { strokes.clear(); activePoints = emptyList() }) { Text("Clear Ink") }
                 OutlinedButton(onClick = { if (undo.isNotEmpty()) { redo.add(assets.toList()); val old = undo.removeAt(undo.lastIndex); assets.clear(); assets.addAll(old) } }, enabled = undo.isNotEmpty()) { Text("Undo") }
                 OutlinedButton(onClick = { if (redo.isNotEmpty()) { undo.add(assets.toList()); val next = redo.removeAt(redo.lastIndex); assets.clear(); assets.addAll(next) } }, enabled = redo.isNotEmpty()) { Text("Redo") }
                 OutlinedButton(onClick = { snapshot(); assets.clear(); selectedId = null }) { Text("Reset") }
@@ -509,6 +518,23 @@ private fun DigitalClassroomBoard() {
                 }
             }
             if (assets.isEmpty()) Text("यहाँ Image, Video या PDF जोड़ें", Modifier.align(Alignment.Center), color = Color.DarkGray)
+            Canvas(Modifier.fillMaxSize().pointerInput(drawTool) {
+                detectDragGestures(
+                    onDragStart = { start -> if (drawTool == "PEN") activePoints = listOf(start) },
+                    onDrag = { change, _ ->
+                        val p = change.position
+                        if (drawTool == "PEN") activePoints = activePoints + p
+                        else if (drawTool == "ERASER") { val kept = strokes.filterNot { stroke -> stroke.points.any { (it - p).getDistance() < 24f } }; strokes.clear(); strokes.addAll(kept) }
+                        change.consume()
+                    },
+                    onDragEnd = { if (drawTool == "PEN" && activePoints.size > 1) strokes.add(BoardStroke(activePoints)); activePoints = emptyList() }
+                )
+            }) {
+                (strokes.toList() + listOfNotNull(if (activePoints.size > 1) BoardStroke(activePoints) else null)).forEach { stroke ->
+                    val path = Path().apply { moveTo(stroke.points.first().x, stroke.points.first().y); stroke.points.drop(1).forEach { lineTo(it.x, it.y) } }
+                    drawPath(path, stroke.color, style = Stroke(width = stroke.width))
+                }
+            }
         }
         if (!fullScreen) {
             Text("Page " + (pageNumber + 1) + " • Items: " + pageAssets.size + " • Board " + (boardIndex + 1), color = Color.White)
