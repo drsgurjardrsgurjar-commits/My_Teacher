@@ -351,6 +351,7 @@ private fun renderPdfPages(context: android.content.Context, uri: Uri): List<Bit
 
 @Composable
 private fun BoardAssetView(asset: BoardAsset, pdfBitmaps: Map<String, List<Bitmap>>, modifier: Modifier = Modifier) {
+    val context = LocalContext.current
     when (asset.kind) {
         BoardAssetKind.IMAGE -> {
             val bitmap = remember(asset.uri, asset.cropLeft, asset.cropTop, asset.cropRight, asset.cropBottom) {
