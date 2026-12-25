@@ -199,7 +199,12 @@ private fun jointMotions(point: String, action: String?): List<JointMotion> {
         "सिर हिलाना" -> listOf(JointMotion("Head",0,5f,1.6f))
         "सहमति दिखाना" -> listOf(JointMotion("RightArm",2,-10f),JointMotion("RightHandThumb1",2,-18f))
         "सवाल पूछते समय रुकना", "जवाब सुनने वाला भाव" -> listOf(JointMotion("Head",0,2.5f,.5f))
-        "बोर्ड पर लिखने का अभिनय" -> listOf(JointMotion("RightArm",2,-20f),JointMotion("RightForeArm",2,-25f),JointMotion("RightHand",2,8f))
+        "बोर्ड पर लिखने का अभिनय" -> listOf(
+            JointMotion("RightArm",2,-20f), JointMotion("RightForeArm",2,-25f), JointMotion("RightHand",2,8f),
+            JointMotion("RightHandThumb1",2,-10f), JointMotion("RightHandThumb2",2,-7f),
+            JointMotion("RightHandIndex1",2,9f), JointMotion("RightHandIndex2",2,7f),
+            JointMotion("RightHandMiddle1",2,4f)
+        )
         "चलते हुए समझाना" -> listOf(JointMotion("LeftArm",2,8f),JointMotion("RightArm",2,-8f),JointMotion("LeftUpLeg",0,12f),JointMotion("RightUpLeg",0,-12f))
         "बोलते समय प्राकृतिक शरीर की गति" -> listOf(JointMotion("Spine2",0,1.8f),JointMotion("Head",0,1.5f),JointMotion("LeftArm",2,3f),JointMotion("RightArm",2,-3f))
         else -> emptyList()
