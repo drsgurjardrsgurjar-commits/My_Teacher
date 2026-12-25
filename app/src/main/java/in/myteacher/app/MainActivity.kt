@@ -7,6 +7,13 @@ import android.graphics.pdf.PdfRenderer
 import android.os.ParcelFileDescriptor
 import android.widget.VideoView
 import androidx.compose.foundation.Canvas
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.core.tween
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.clickable
@@ -1501,11 +1508,16 @@ LaunchedEffect(scriptEventKey, scriptEvent) {
                 }
             }
             }
-            if (teacherVisible) {
-                TeacherModelPreview(
-                    teacherPoint, teacherExpression, teacherAction, teacherTalking,
-                    Modifier.align(Alignment.BottomStart).fillMaxWidth(0.42f).fillMaxHeight(0.96f)
-                )
+            AnimatedVisibility(
+                visible = teacherVisible,
+                modifier = Modifier.align(Alignment.BottomStart).fillMaxWidth(0.46f).fillMaxHeight(0.98f),
+                enter = fadeIn(animationSpec = tween(520)) + scaleIn(initialScale = 0.72f, animationSpec = tween(620)),
+                exit = fadeOut(animationSpec = tween(260)) + scaleOut(targetScale = 0.72f, animationSpec = tween(260))
+            ) {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
+                    Box(Modifier.fillMaxSize(0.92f).background(Brush.radialGradient(colors = listOf(Color(0xAA38BDF8), Color(0x553B82F6), Color.Transparent))))
+                    TeacherModelPreview(teacherPoint, teacherExpression, teacherAction, teacherTalking, Modifier.fillMaxWidth(0.92f).fillMaxHeight(0.98f))
+                }
             }
         }
         if (!fullScreen) {
