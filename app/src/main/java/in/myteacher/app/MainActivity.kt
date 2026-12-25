@@ -2044,8 +2044,10 @@ private fun TeacherStudio() {
                 selectedExpression = scriptExpression(event.expression)
                 selectedBodyLanguage = scriptGesture(event.gesture) ?: scriptGaze(event.gaze)
                 selectedPoint = when (event.gesture.trim().lowercase(Locale.ROOT)) {
-                    "walk", "walking", "walk_to_board", "walk_and_talk" -> "Walking"
-                    "turn", "turn_back", "turn_to_board" -> "Turning"
+                    "walk_to_board" -> "Walk to board"
+                    "turn_back", "turn_to_board" -> "Turn back"
+                    "walk", "walking", "walk_and_talk" -> "Walking"
+                    "turn" -> "Turning"
                     "write", "writing", "write_on_board" -> "Writing"
                     "sit", "sitting" -> "Sitting"
                     "stand", "standing", "idle" -> "Standing"
