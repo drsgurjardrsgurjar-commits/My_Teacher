@@ -2042,84 +2042,126 @@ private fun TeacherStudio() {
             scriptStatus = "Script playback events पूरे हुए।"
         }
     }
-    Surface(Modifier.fillMaxSize(), color = Color(0xFF20252B)) {
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Row(Modifier.fillMaxWidth().background(Color(0xFF050B18), RoundedCornerShape(14.dp)).padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                Column(Modifier.weight(1f)) {
-                    Text("DRS Study World", color = Color.White, style = MaterialTheme.typography.titleLarge)
-                    Text("My Teacher — Digital Board", color = Color(0xFFFFE500), style = MaterialTheme.typography.titleSmall)
+    Surface(Modifier.fillMaxSize(), color = Color(0xFF030914)) {
+        Column(
+            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 8.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(9.dp)
+        ) {
+            // New dark studio header; the previous plain vertical header is removed.
+            Row(
+                Modifier.fillMaxWidth()
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(Color(0xFF071426))
+                    .border(1.dp, Color(0xFF168BFF), RoundedCornerShape(18.dp))
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                    Text("🎓", fontSize = 28.sp)
+                    Column {
+                        Text("DRS Study World", color = Color.White, style = MaterialTheme.typography.titleLarge)
+                        Text("My Teacher — Digital Board", color = Color(0xFFFFE500), style = MaterialTheme.typography.labelLarge)
+                    }
                 }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("My Teacher", color = Color.White)
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text("My Teacher", color = Color.White, style = MaterialTheme.typography.labelMedium)
                     Switch(checked = teacherVisible, onCheckedChange = { teacherVisible = it })
                 }
             }
-            DigitalClassroomBoard(selectedPoint, selectedExpression, selectedBodyLanguage, activeScriptEvent, scriptEventKey, isTeacherSpeaking, teacherVisible = teacherVisible, onBoardBoundsChanged = { boardCaptureBounds = it })
-            Column(Modifier.fillMaxWidth().background(Color(0xFFE8F0FE), RoundedCornerShape(12.dp)).padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("AUTOMATIC LESSON SCRIPT", style = MaterialTheme.typography.titleMedium)
-                Text("JSON events • कोई fixed duration cap नहीं • event timeline")
+
+            // Board remains the central teaching canvas. Its media import and page tools
+            // remain connected to the existing board state and script event engine.
+            Box(
+                Modifier.fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .border(2.dp, Color(0xFF159BFF), RoundedCornerShape(12.dp))
+                    .background(Color(0xFF00101D))
+                    .padding(3.dp)
+            ) {
+                DigitalClassroomBoard(
+                    selectedPoint, selectedExpression, selectedBodyLanguage,
+                    activeScriptEvent, scriptEventKey, isTeacherSpeaking,
+                    teacherVisible = teacherVisible,
+                    onBoardBoundsChanged = { boardCaptureBounds = it }
+                )
+            }
+
+            // Dedicated recording strip.
+            Row(
+                Modifier.fillMaxWidth()
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(Color(0xFF071426))
+                    .border(1.dp, Color(0xFF147BDF), RoundedCornerShape(14.dp))
+                    .padding(7.dp),
+                horizontalArrangement = Arrangement.spacedBy(7.dp)
+            ) {
+                Button(
+                    onClick = {
+                        if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+                            projectionLauncher.launch(projectionManager.createScreenCaptureIntent())
+                        } else audioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                    },
+                    enabled = !isRecordingBoard,
+                    modifier = Modifier.weight(1f),
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFB91C1C))
+                ) { Text("● Recording Start", color = Color.White) }
+                OutlinedButton(
+                    onClick = { boardRecorder?.stop() },
+                    enabled = isRecordingBoard,
+                    modifier = Modifier.weight(1f)
+                ) { Text("■ Recording Stop") }
+            }
+
+            // New Script Editor panel. The text is not truncated by a character/line
+            // counter; maxLines controls only the visible editor height, not script size.
+            Column(
+                Modifier.fillMaxWidth()
+                    .clip(RoundedCornerShape(15.dp))
+                    .background(Color(0xFF071426))
+                    .border(1.dp, Color(0xFF168BFF), RoundedCornerShape(15.dp))
+                    .padding(10.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("〈/〉  Script Editor", color = Color.White, style = MaterialTheme.typography.titleLarge)
+                    Button(onClick = { playScript() }, enabled = !isPlaying) { Text("▶ Run") }
+                }
                 OutlinedTextField(
                     value = scriptJson,
-                    onValueChange = { scriptJson = it; scriptStatus = "Script में बदलाव है — Validate करें।" },
-                    modifier = Modifier.fillMaxWidth(),
-                    label = { Text("Lesson JSON") },
-                    minLines = 8,
-                    maxLines = 18
+                    onValueChange = { scriptJson = it; scriptStatus = "Script बदली गई है — Run से पहले Validate करें।" },
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 210.dp),
+                    label = { Text("Lesson JSON — unlimited events (device memory सीमा लागू)") },
+                    minLines = 10,
+                    maxLines = 18,
+                    textStyle = MaterialTheme.typography.bodyMedium.copy(color = Color.White)
                 )
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    OutlinedButton(onClick = { importScript.launch(arrayOf("application/json", "text/*")) }) { Text("Import JSON") }
-                    OutlinedButton(onClick = { exportScript.launch("lesson-script.json") }) { Text("Export JSON") }
-                    Button(onClick = { validateScript() }) { Text("Validate") }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    OutlinedButton(onClick = { importScript.launch(arrayOf("application/json", "text/*")) }, modifier = Modifier.weight(1f)) { Text("Import") }
+                    OutlinedButton(onClick = { exportScript.launch("lesson-script.json") }, modifier = Modifier.weight(1f)) { Text("Export") }
+                    Button(onClick = { validateScript() }, modifier = Modifier.weight(1f)) { Text("Validate") }
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Button(onClick = { playScript() }, enabled = !isPlaying) { Text("Play Script") }
-                    OutlinedButton(onClick = {
-                        if (!isPaused) {
-                            isPaused = true
-                            tts.stop()
-                        } else {
-                            isPaused = false
-                            val event = activeScriptEvent
-                            if (event != null && event.dialogue.isNotBlank()) {
-                                tts.speak(event.dialogue, TextToSpeech.QUEUE_FLUSH, null, "lesson_resume_${currentEvent}")
-                            }
-                        }
-                    }, enabled = isPlaying) { Text(if (isPaused) "Resume" else "Pause") }
-                    OutlinedButton(onClick = { stopScript() }, enabled = isPlaying) { Text("Stop") }
-                    Button(
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    OutlinedButton(
                         onClick = {
-                            if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
-                                projectionLauncher.launch(projectionManager.createScreenCaptureIntent())
-                            } else {
-                                audioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
-                            }
-                        },
-                        enabled = !isRecordingBoard
-                    ) { Text("Record Board Video + Audio") }
-                    OutlinedButton(onClick = { boardRecorder?.stop() }, enabled = isRecordingBoard) { Text("Stop Recording") }
-                    OutlinedButton(onClick = { currentEvent = -1; selectedExpression = "Neutral"; selectedBodyLanguage = null; selectedPoint = "Full body"; tts.stop(); isTeacherSpeaking = false }) { Text("Reset") }
-                }
-                Text(scriptStatus, style = MaterialTheme.typography.bodySmall)
-                Text(recordingStatus, style = MaterialTheme.typography.bodySmall)
-                if (scriptEvents.isNotEmpty()) {
-                    Text("Timeline: ${scriptEvents.size} events • ${scriptEvents.last().timeSeconds}s तक")
-                    scriptEvents.forEachIndexed { index, event ->
-                        Row(
-                            Modifier.fillMaxWidth()
-                                .background(if (currentEvent == index) Color(0xFFD5E5FF) else Color.White, RoundedCornerShape(8.dp))
-                                .padding(8.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text("${event.timeSeconds}s", style = MaterialTheme.typography.labelLarge, modifier = Modifier.width(58.dp))
-                            Column(Modifier.weight(1f)) {
-                                Text(event.dialogue.ifBlank { "(No dialogue)" })
-                                Text("Expression: ${event.expression} • Gesture: ${event.gesture}", style = MaterialTheme.typography.bodySmall)
-                                if (event.boardAction.isNotBlank() || event.boardText.isNotBlank()) {
-                                    Text("Board: ${event.boardAction} ${event.boardText}", style = MaterialTheme.typography.bodySmall)
+                            if (!isPaused) { isPaused = true; tts.stop() }
+                            else {
+                                isPaused = false
+                                val event = activeScriptEvent
+                                if (event != null && event.dialogue.isNotBlank()) {
+                                    tts.speak(event.dialogue, TextToSpeech.QUEUE_FLUSH, null, "lesson_resume_${currentEvent}")
                                 }
                             }
-                        }
-                    }
+                        },
+                        enabled = isPlaying,
+                        modifier = Modifier.weight(1f)
+                    ) { Text(if (isPaused) "Resume" else "Pause") }
+                    OutlinedButton(onClick = { stopScript() }, enabled = isPlaying, modifier = Modifier.weight(1f)) { Text("Stop Script") }
+                }
+                Text(scriptStatus, color = Color(0xFFB7D9FF), style = MaterialTheme.typography.bodySmall)
+                Text(recordingStatus, color = Color(0xFFB7D9FF), style = MaterialTheme.typography.bodySmall)
+                if (scriptEvents.isNotEmpty()) {
+                    Text("Validated: ${scriptEvents.size} events • ${scriptEvents.last().timeSeconds}s timeline", color = Color(0xFF9CCBFF), style = MaterialTheme.typography.labelMedium)
                 }
             }
         }
