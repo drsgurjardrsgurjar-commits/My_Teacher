@@ -219,6 +219,8 @@ private data class LessonScriptEvent(
     val boardLayout: String = "",
     val mediaUri: String = "",
     val voice: String = "",
+    val voiceSpeed: Float = 1.0f,
+    val voicePitch: Float = 1.0f,
     val value: String = "",
     val value2: String = "",
     val boardIndex: Int = -1
@@ -246,6 +248,8 @@ private fun parseLessonScript(source: String): Pair<String, List<LessonScriptEve
             boardLayout = item.optString("board_layout", ""),
             mediaUri = item.optString("media_uri", ""),
             voice = item.optString("voice", ""),
+            voiceSpeed = item.optDouble("voice_speed", 1.0).toFloat().coerceIn(0.5f, 2.0f),
+            voicePitch = item.optDouble("voice_pitch", 1.0).toFloat().coerceIn(0.5f, 2.0f),
             value = item.optString("value", ""),
             value2 = item.optString("value2", ""),
             boardIndex = item.optInt("board_index", -1)
@@ -1848,14 +1852,22 @@ private fun TeacherStudio() {
                 scriptEventKey += 1
                 selectedExpression = scriptExpression(event.expression)
                 selectedBodyLanguage = scriptGesture(event.gesture) ?: scriptGaze(event.gaze)
-                selectedPoint = when (event.gesture.lowercase(Locale.ROOT)) {
-                    "walk", "walk_to_board" -> "Walking"
-                    "turn", "turn_back" -> "Turning"
-                    "write", "writing" -> "Hand gestures"
+                selectedPoint = when (event.gesture.trim().lowercase(Locale.ROOT)) {
+                    "walk", "walking", "walk_to_board", "walk_and_talk" -> "Walking"
+                    "turn", "turn_back", "turn_to_board" -> "Turning"
+                    "write", "writing", "write_on_board" -> "Hand gestures"
+                    "sit", "sitting" -> "Sitting"
+                    "stand", "standing", "idle" -> "Standing"
                     else -> "Full body"
                 }
                 if (event.dialogue.isNotBlank()) {
-                    val language = tts.setLanguage(Locale("hi", "IN"))
+                    tts.setSpeechRate(event.voiceSpeed)
+                    tts.setPitch(event.voicePitch)
+                    val language = when (event.voice.trim().lowercase(Locale.ROOT)) {
+                        "english", "en", "en-us", "en-gb" -> tts.setLanguage(Locale.US)
+                        "hindi", "hi", "hi-in", "", "natural" -> tts.setLanguage(Locale("hi", "IN"))
+                        else -> tts.setLanguage(Locale("hi", "IN"))
+                    }
                     if (language == TextToSpeech.LANG_MISSING_DATA || language == TextToSpeech.LANG_NOT_SUPPORTED) {
                         tts.setLanguage(Locale.getDefault())
                     }
