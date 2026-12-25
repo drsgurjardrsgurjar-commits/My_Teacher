@@ -220,7 +220,8 @@ private data class LessonScriptEvent(
     val mediaUri: String = "",
     val voice: String = "",
     val value: String = "",
-    val value2: String = ""
+    val value2: String = "",
+    val boardIndex: Int = -1
 )
 
 private fun parseLessonScript(source: String): Pair<String, List<LessonScriptEvent>> {
@@ -246,7 +247,8 @@ private fun parseLessonScript(source: String): Pair<String, List<LessonScriptEve
             mediaUri = item.optString("media_uri", ""),
             voice = item.optString("voice", ""),
             value = item.optString("value", ""),
-            value2 = item.optString("value2", "")
+            value2 = item.optString("value2", ""),
+            boardIndex = item.optInt("board_index", -1)
         )
     }.sortedBy { it.timeSeconds }
     return lesson to events
@@ -981,6 +983,12 @@ LaunchedEffect(scriptEventKey, scriptEvent) {
             "yellow" -> Color.Yellow
             else -> Color(0xFFD32F2F)
         }
+        if (event.boardIndex >= 0) {
+            while (boards.size <= event.boardIndex.coerceAtMost(19)) boards.add(mutableStateListOf())
+            boardIndex = event.boardIndex.coerceAtMost(19)
+            selectedId = null
+            selectedIds.clear()
+        }
         if (event.pageNumber > 0) pageNumber = event.pageNumber
         scriptTargetId = null
         val targetQuery = event.target.trim()
@@ -1040,6 +1048,21 @@ LaunchedEffect(scriptEventKey, scriptEvent) {
             "zoom_in" -> boardZoom = (boardZoom * 1.2f).coerceAtMost(3.5f)
             "zoom_out" -> boardZoom = (boardZoom / 1.2f).coerceAtLeast(0.5f)
             "reset_view" -> { boardZoom = 1f; boardPanX = 0f; boardPanY = 0f; drawTool = "SELECT" }
+            "set_ink", "ink_settings" -> {
+                event.value.toFloatOrNull()?.let { inkWidth = it.coerceIn(1f, 24f) }
+                event.value2.toFloatOrNull()?.let { inkAlpha = it.coerceIn(0.1f, 1f) }
+                selectedInkColor = inkColor
+                inkHex = "#%06X".format(0xFFFFFF and selectedInkColor.toArgb())
+            }
+            "set_text_style", "text_style" -> {
+                event.value.toFloatOrNull()?.let { textSizeSp = it.coerceIn(12f, 56f) }
+                event.colour.takeIf { it.isNotBlank() }?.let { value ->
+                    textColorArgb = runCatching { android.graphics.Color.parseColor(if (value.startsWith("#")) value else value) }.getOrDefault(textColorArgb)
+                }
+            }
+            "new_board" -> { boards.add(mutableStateListOf()); boardIndex = boards.lastIndex; pageNumber = 0; selectedId = null }
+            "fullscreen", "enter_fullscreen" -> fullScreen = true
+            "exit_fullscreen" -> fullScreen = false
             "next_page" -> { pageNumber++; selectedId = null }
             "previous_page", "prev_page" -> { pageNumber = (pageNumber - 1).coerceAtLeast(0); selectedId = null }
             "insert_page", "new_page" -> {
@@ -1055,7 +1078,46 @@ LaunchedEffect(scriptEventKey, scriptEvent) {
             "clear_ink" -> { snapshotInk(); strokes.removeAll { it.pageNumber == pageNumber }; activePoints = emptyList() }
             "undo_ink" -> undoInk()
             "redo_ink" -> redoInk()
-            "delete_target", "delete_asset" -> targetAsset?.let { snapshot(); assets.removeAll { asset -> asset.id == it.id }; selectedId = null; scriptTargetId = null }
+            "delete_target", "delete_asset" -> targetAsset?.let { snapshot(); assets.removeAll { asset -> asset.id == it.id }; selectedId = null; selectedIds.remove(it.id); scriptTargetId = null }
+            "lock_target", "unlock_target", "toggle_lock" -> targetAsset?.let { target ->
+                val index = assets.indexOfFirst { it.id == target.id }
+                if (index >= 0) { snapshot(); assets[index] = assets[index].copy(locked = when (action) { "lock_target" -> true; "unlock_target" -> false; else -> !assets[index].locked }) }
+            }
+            "copy_target", "copy_asset" -> copiedAsset = targetAsset
+            "paste_target", "paste_asset" -> copiedAsset?.let { item ->
+                snapshot()
+                val copy = item.copy(id = java.util.UUID.randomUUID().toString(), x = item.x + 28f, y = item.y + 28f, locked = false, pageNumber = pageNumber, groupId = null)
+                assets.add(copy); selectedId = copy.id
+            }
+            "layer_up" -> targetAsset?.let { target -> val i = assets.indexOfFirst { it.id == target.id }; if (i > 0) { snapshot(); val item = assets.removeAt(i); assets.add(i - 1, item) } }
+            "layer_down" -> targetAsset?.let { target -> val i = assets.indexOfFirst { it.id == target.id }; if (i >= 0 && i < assets.lastIndex) { snapshot(); val item = assets.removeAt(i); assets.add(i + 1, item) } }
+            "move_target" -> targetAsset?.let { target ->
+                val dx = event.value.toFloatOrNull() ?: 0f; val dy = event.value2.toFloatOrNull() ?: 0f
+                updateAsset(target.id) { it.copy(x = it.x + dx, y = it.y + dy) }
+            }
+            "set_scale" -> targetAsset?.let { target -> event.value.toFloatOrNull()?.let { scale -> updateAsset(target.id) { it.copy(scale = scale.coerceIn(.35f, 3f)) } } }
+            "set_rotation" -> targetAsset?.let { target -> event.value.toFloatOrNull()?.let { rotation -> updateAsset(target.id) { it.copy(rotation = rotation) } } }
+            "set_caption" -> targetAsset?.let { target -> snapshot(); val i = assets.indexOfFirst { it.id == target.id }; if (i >= 0) assets[i] = assets[i].copy(caption = event.boardText) }
+            "crop_reset" -> targetAsset?.let { target -> updateAsset(target.id) { it.copy(cropLeft = 0f, cropTop = 0f, cropRight = 1f, cropBottom = 1f) } }
+            "multi_select_on" -> multiSelect = true
+            "multi_select_off" -> { multiSelect = false; selectedIds.clear(); selectedId?.let { selectedIds.add(it) } }
+            "group_target" -> targetAsset?.let { target ->
+                val ids = (selectedIds + target.id).distinct()
+                if (ids.size >= 2) { snapshot(); val group = java.util.UUID.randomUUID().toString(); assets.indices.filter { assets[it].id in ids }.forEach { i -> assets[i] = assets[i].copy(groupId = group) } }
+            }
+            "ungroup_target" -> targetAsset?.let { target ->
+                val group = target.groupId
+                if (group != null) { snapshot(); assets.indices.filter { assets[it].groupId == group }.forEach { i -> assets[i] = assets[i].copy(groupId = null) } }
+            }
+            "undo_asset" -> if (undo.isNotEmpty()) { redo.add(assets.toList()); val old = undo.removeAt(undo.lastIndex); assets.clear(); assets.addAll(old) }
+            "redo_asset" -> if (redo.isNotEmpty()) { undo.add(assets.toList()); val next = redo.removeAt(redo.lastIndex); assets.clear(); assets.addAll(next) }
+            "delete_page" -> {
+                snapshot(); snapshotInk()
+                assets.removeAll { it.pageNumber == pageNumber }
+                assets.indices.filter { assets[it].pageNumber > pageNumber }.forEach { i -> assets[i] = assets[i].copy(pageNumber = assets[i].pageNumber - 1) }
+                val kept = strokes.filter { it.pageNumber != pageNumber }.map { if (it.pageNumber > pageNumber) it.copy(pageNumber = it.pageNumber - 1) else it }
+                strokes.clear(); strokes.addAll(kept); pageNumber = (pageNumber - 1).coerceAtLeast(0); selectedId = null
+            }
             "duplicate_target", "duplicate_asset" -> targetAsset?.let {
                 snapshot()
                 val copy = it.copy(id = java.util.UUID.randomUUID().toString(), x = it.x + 24f, y = it.y + 24f, locked = false, groupId = null)
