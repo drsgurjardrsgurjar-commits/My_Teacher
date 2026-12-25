@@ -1,6 +1,11 @@
 package `in`.myteacher.app
 
 import android.content.ContentValues
+import android.Manifest
+import android.content.pm.PackageManager
+import android.media.projection.MediaProjection
+import android.media.projection.MediaProjectionManager
+import androidx.core.content.ContextCompat
 import android.media.MediaCodec
 import android.media.MediaCodecInfo
 import android.media.MediaFormat
@@ -1820,6 +1825,39 @@ private fun TeacherStudio() {
     var boardRecorder by remember { mutableStateOf<BoardMp4Recorder?>(null) }
     var isRecordingBoard by remember { mutableStateOf(false) }
     var recordingStatus by remember { mutableStateOf("Board recording तैयार नहीं है।") }
+    val beginBoardRecording: (MediaProjection) -> Unit = { projection ->
+        val bounds = boardCaptureBounds
+        val activity = context as? ComponentActivity
+        if (bounds == null || bounds.width() < 2 || bounds.height() < 2 || activity == null) {
+            recordingStatus = "Board frame अभी उपलब्ध नहीं है।"
+            projection.stop()
+        } else {
+            recordingStatus = "Board video + app audio recording शुरू हो रही है…"
+            val capture = BoardMp4Recorder(context, activity.window, android.graphics.Rect(bounds), projection) { uri, error ->
+                isRecordingBoard = false
+                boardRecorder = null
+                recordingStatus = if (uri != null) "Video + audio Movies/My Teacher में सेव हुआ: $uri" else "Recording error: $error"
+            }
+            boardRecorder = capture
+            isRecordingBoard = true
+            capture.start()
+        }
+    }
+    val projectionManager = remember {
+        context.getSystemService(android.content.Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
+    }
+    val projectionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        val data = result.data
+        if (result.resultCode == android.app.Activity.RESULT_OK && data != null) {
+            val activity = context as? ComponentActivity
+            if (activity != null) beginBoardRecording(projectionManager.getMediaProjection(result.resultCode, data))
+            else recordingStatus = "MediaProjection activity उपलब्ध नहीं है।"
+        } else recordingStatus = "Screen/audio capture अनुमति नहीं मिली।"
+    }
+    val audioPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) projectionLauncher.launch(projectionManager.createScreenCaptureIntent())
+        else recordingStatus = "Audio permission नहीं मिली; audio recording शुरू नहीं हुई।"
+    }
     var selectedPoint by remember { mutableStateOf("Full body") }
     var selectedExpression by remember { mutableStateOf("Neutral") }
     var teacherVisible by remember { mutableStateOf(true) }
@@ -2025,24 +2063,14 @@ private fun TeacherStudio() {
                     OutlinedButton(onClick = { stopScript() }, enabled = isPlaying) { Text("Stop") }
                     Button(
                         onClick = {
-                            val bounds = boardCaptureBounds
-                            val activity = context as? ComponentActivity
-                            if (bounds == null || bounds.width() < 2 || bounds.height() < 2 || activity == null) {
-                                recordingStatus = "Board frame अभी उपलब्ध नहीं है।"
+                            if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+                                projectionLauncher.launch(projectionManager.createScreenCaptureIntent())
                             } else {
-                                recordingStatus = "Board-only video recording शुरू हो रही है…"
-                                val capture = BoardMp4Recorder(context, activity.window, android.graphics.Rect(bounds), { uri, error ->
-                                    isRecordingBoard = false
-                                    boardRecorder = null
-                                    recordingStatus = if (uri != null) "Video Movies/My Teacher में सेव हुआ: $uri" else "Recording error: $error"
-                                })
-                                boardRecorder = capture
-                                isRecordingBoard = true
-                                capture.start()
+                                audioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
                             }
                         },
                         enabled = !isRecordingBoard
-                    ) { Text("Record Board Video") }
+                    ) { Text("Record Board Video + Audio") }
                     OutlinedButton(onClick = { boardRecorder?.stop() }, enabled = isRecordingBoard) { Text("Stop Recording") }
                     OutlinedButton(onClick = { currentEvent = -1; selectedExpression = "Neutral"; selectedBodyLanguage = null; selectedPoint = "Full body"; tts.stop(); isTeacherSpeaking = false }) { Text("Reset") }
                 }
