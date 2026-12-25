@@ -2050,11 +2050,39 @@ private fun TeacherStudio() {
             require(event.teacher.trim().lowercase(Locale.ROOT) in allowedTeachers) {
                 "Event $n: unsupported teacher visibility '${event.teacher}'"
             }
-            require(event.boardAction.trim().lowercase(Locale.ROOT) in allowedBoardActions) {
+            val normalizedBoardAction = event.boardAction.trim().lowercase(Locale.ROOT)
+            require(normalizedBoardAction in allowedBoardActions) {
                 "Event $n: unsupported board_action '${event.boardAction}'"
             }
-            if (event.boardAction.trim().lowercase(Locale.ROOT) in setOf("stroke", "draw_path")) {
+            require(event.boardIndex in -1..19) {
+                "Event $n: board_index केवल -1 (current) या 0 से 19 तक हो सकता है"
+            }
+            require(event.pageNumber == null || event.pageNumber in 0..499) {
+                "Event $n: page_number 0 से 499 के बीच होना चाहिए"
+            }
+            require(event.pageCount == null || event.pageCount in 1..500) {
+                "Event $n: page_count 1 से 500 के बीच होना चाहिए"
+            }
+            val targetRequiredActions = setOf(
+                "delete_target", "delete_asset", "lock_target", "unlock_target", "toggle_lock",
+                "copy_target", "copy_asset", "layer_up", "layer_down", "move_target", "set_scale",
+                "set_rotation", "set_caption", "crop_reset", "group_target", "ungroup_target",
+                "duplicate_target", "duplicate_asset", "rotate_target", "rotate_asset",
+                "resize_target", "resize_asset"
+            )
+            if (normalizedBoardAction in targetRequiredActions) {
+                require(event.target.isNotBlank()) {
+                    "Event $n: board_action '${event.boardAction}' के लिए target देना जरूरी है"
+                }
+            }
+            if (normalizedBoardAction in setOf("stroke", "draw_path")) {
                 require(event.strokePoints.size >= 2) { "Event $n: stroke_points में कम-से-कम 2 [x,y] points जरूरी हैं" }
+            }
+            if (event.mediaUri.isNotBlank()) {
+                val mediaScheme = Uri.parse(event.mediaUri).scheme
+                require(mediaScheme in setOf("content", "file")) {
+                    "Event $n: media_uri में फोन का content:// या file:// URI देना जरूरी है"
+                }
             }
             require(event.camera.trim().lowercase(Locale.ROOT) in allowedCameras) {
                 "Event $n: camera control is not implemented; only fixed wide framing is supported"
