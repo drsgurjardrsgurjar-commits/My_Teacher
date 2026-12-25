@@ -212,7 +212,9 @@ private data class LessonScriptEvent(
     val pageNumber: Int = 0,
     val boardLayout: String = "",
     val mediaUri: String = "",
-    val voice: String = ""
+    val voice: String = "",
+    val value: String = "",
+    val value2: String = ""
 )
 
 private fun parseLessonScript(source: String): Pair<String, List<LessonScriptEvent>> {
@@ -236,7 +238,9 @@ private fun parseLessonScript(source: String): Pair<String, List<LessonScriptEve
             pageNumber = item.optInt("page_number", 0),
             boardLayout = item.optString("board_layout", ""),
             mediaUri = item.optString("media_uri", ""),
-            voice = item.optString("voice", "")
+            voice = item.optString("voice", ""),
+            value = item.optString("value", ""),
+            value2 = item.optString("value2", "")
         )
     }.sortedBy { it.timeSeconds }
     return lesson to events
@@ -962,6 +966,38 @@ LaunchedEffect(scriptEventKey, scriptEvent) {
             selectedId = targetAsset.id
         }
         when (action) {
+            "formula", "formula_editor", "insert_formula" -> {
+                formulaDraft = event.boardText.ifBlank { event.target }
+                if (formulaDraft.isNotBlank()) performScriptFormula()
+            }
+            "geometry", "geometry_diagram", "insert_geometry" -> {
+                geometryChoice = (event.target.ifBlank { event.boardText }).ifBlank { "Triangle (ABC)" }
+                val allowed = listOf("Triangle (ABC)", "Right angle (90°)", "Parallel lines", "Angle (∠ABC)", "Circle with radius")
+                if (geometryChoice !in allowed) geometryChoice = allowed.firstOrNull { it.equals(geometryChoice, true) || it.contains(geometryChoice, true) } ?: allowed.first()
+                performScriptGeometry()
+            }
+            "graph", "plot_graph", "linear_graph" -> {
+                graphSlopeDraft = event.value.ifBlank { "1" }
+                graphInterceptDraft = event.value2.ifBlank { "0" }
+                if (graphSlopeDraft.toFloatOrNull() != null && graphInterceptDraft.toFloatOrNull() != null) performScriptGraph()
+            }
+            "science_diagram", "science" -> {
+                val options = listOf("Atom", "Plant Cell", "Water Cycle", "Electric Circuit")
+                scienceChoice = options.firstOrNull { it.equals(event.target, true) || it.equals(event.boardText, true) } ?: options.first()
+                performScriptScience()
+            }
+            "human_body_diagram", "human_body" -> {
+                val options = listOf("Human Body", "Digestive System", "Respiratory System", "Circulatory System", "Skeleton")
+                val requested = event.target.ifBlank { event.boardText }
+                humanBodyChoice = options.firstOrNull { it.equals(requested, true) || it.contains(requested, true) } ?: options.first()
+                performScriptHumanBody()
+            }
+            "map", "insert_map" -> {
+                val requested = event.target.ifBlank { event.boardText }
+                mapChoice = if (requested.contains("india", true)) "India Map" else "World Map"
+                performScriptMap()
+            }
+            "history_timeline", "timeline", "insert_timeline" -> performScriptTimeline()
             "select", "select_tool" -> drawTool = "SELECT"
             "pan", "pan_tool" -> drawTool = "PAN"
             "pen", "draw" -> { drawTool = "PEN"; selectedInkColor = inkColor }
