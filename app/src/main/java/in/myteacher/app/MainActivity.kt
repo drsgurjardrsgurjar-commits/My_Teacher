@@ -1962,6 +1962,24 @@ private fun TeacherStudio() {
         )
         val allowedVoices = setOf("", "hindi", "hi", "hi-in", "english", "en", "en-us", "en-gb", "hinglish", "hi-en", "natural")
         val allowedDeliveries = setOf("natural", "question", "questioning", "serious", "motivational", "motivation", "storytelling", "story", "emotional", "emotional_delivery")
+        val allowedGazes = setOf("camera", "students", "student", "audience", "board", "toward_board", "look_board", "listen", "student_answer")
+        val allowedTeachers = setOf("", "on", "true", "show", "visible", "off", "false", "hide", "hidden")
+        val allowedBoardActions = setOf(
+            "", "formula", "formula_editor", "insert_formula", "geometry", "geometry_diagram", "insert_geometry",
+            "graph", "plot_graph", "linear_graph", "science_diagram", "science", "human_body_diagram", "human_body",
+            "map", "insert_map", "history_timeline", "timeline", "insert_timeline", "select", "select_tool",
+            "pan", "pan_tool", "pen", "draw", "marker", "highlighter", "highlight_tool", "eraser", "erase_tool",
+            "full_eraser", "line", "dotted_line", "dashed_line", "circle_tool", "rectangle", "triangle", "arrow",
+            "zoom_in", "zoom_out", "reset_view", "set_ink", "ink_settings", "set_text_style", "text_style",
+            "new_board", "fullscreen", "enter_fullscreen", "exit_fullscreen", "next_page", "previous_page", "prev_page",
+            "insert_page", "new_page", "clear_ink", "undo_ink", "redo_ink", "delete_target", "delete_asset",
+            "lock_target", "unlock_target", "toggle_lock", "copy_target", "copy_asset", "paste_target", "paste_asset",
+            "layer_up", "layer_down", "move_target", "set_scale", "set_rotation", "set_caption", "crop_reset",
+            "multi_select_on", "multi_select_off", "group_target", "ungroup_target", "undo_asset", "redo_asset",
+            "delete_page", "duplicate_target", "duplicate_asset", "rotate_target", "rotate_asset", "resize_target",
+            "resize_asset", "write", "write_text", "text", "type", "circle", "highlight", "underline", "erase", "clear"
+        )
+        val allowedCameras = setOf("wide")
         parsed.second.forEachIndexed { index, event ->
             val n = index + 1
             require(event.expression.trim().lowercase(Locale.ROOT) in allowedExpressions) {
@@ -1975,6 +1993,18 @@ private fun TeacherStudio() {
             }
             require(event.delivery.trim().lowercase(Locale.ROOT) in allowedDeliveries) {
                 "Event $n: unsupported voice delivery '${event.delivery}'"
+            }
+            require(event.gaze.trim().lowercase(Locale.ROOT) in allowedGazes) {
+                "Event $n: unsupported gaze '${event.gaze}'"
+            }
+            require(event.teacher.trim().lowercase(Locale.ROOT) in allowedTeachers) {
+                "Event $n: unsupported teacher visibility '${event.teacher}'"
+            }
+            require(event.boardAction.trim().lowercase(Locale.ROOT) in allowedBoardActions) {
+                "Event $n: unsupported board_action '${event.boardAction}'"
+            }
+            require(event.camera.trim().lowercase(Locale.ROOT) in allowedCameras) {
+                "Event $n: camera control is not implemented; only fixed wide framing is supported"
             }
         }
         lessonName = parsed.first
