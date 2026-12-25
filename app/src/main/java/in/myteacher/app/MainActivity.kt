@@ -549,7 +549,7 @@ private fun BoardAssetView(asset: BoardAsset, pdfBitmaps: Map<String, List<Bitma
 }
 
 @Composable
-private fun DigitalClassroomBoard(teacherPoint: String = "Full body", teacherExpression: String = "Neutral", teacherAction: String? = null, scriptEvent: LessonScriptEvent? = null, scriptEventKey: Int = 0, teacherTalking: Boolean = false, modifier: Modifier = Modifier) {
+private fun DigitalClassroomBoard(teacherPoint: String = "Full body", teacherExpression: String = "Neutral", teacherAction: String? = null, scriptEvent: LessonScriptEvent? = null, scriptEventKey: Int = 0, teacherTalking: Boolean = false, teacherVisible: Boolean = true, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val boards = remember { mutableStateListOf(mutableStateListOf<BoardAsset>()) }
     var boardIndex by remember { mutableIntStateOf(0) }
@@ -1501,10 +1501,12 @@ LaunchedEffect(scriptEventKey, scriptEvent) {
                 }
             }
             }
-            TeacherModelPreview(
-                teacherPoint, teacherExpression, teacherAction, teacherTalking,
-                Modifier.align(Alignment.BottomStart).fillMaxWidth(0.42f).fillMaxHeight(0.96f)
-            )
+            if (teacherVisible) {
+                TeacherModelPreview(
+                    teacherPoint, teacherExpression, teacherAction, teacherTalking,
+                    Modifier.align(Alignment.BottomStart).fillMaxWidth(0.42f).fillMaxHeight(0.96f)
+                )
+            }
         }
         if (!fullScreen) {
             Text("Page " + (pageNumber + 1) + " • Items: " + pageAssets.size + " • Board " + (boardIndex + 1), color = Color.White)
@@ -1750,6 +1752,7 @@ private fun TeacherStudio() {
     val context = LocalContext.current
     var selectedPoint by remember { mutableStateOf("Full body") }
     var selectedExpression by remember { mutableStateOf("Neutral") }
+    var teacherVisible by remember { mutableStateOf(true) }
     var selectedBodyLanguage by remember { mutableStateOf<String?>(null) }
     var scriptJson by remember { mutableStateOf("""{
   "lesson": "भारत का संविधान",
@@ -1882,9 +1885,17 @@ private fun TeacherStudio() {
     }
     Surface(Modifier.fillMaxSize(), color = Color(0xFF20252B)) {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("MY TEACHER — CLASSROOM", color = Color.White, style = MaterialTheme.typography.titleLarge)
-            Text("Portrait app • 16:9 classroom scene • Fixed camera", color = Color.LightGray)
-            DigitalClassroomBoard(selectedPoint, selectedExpression, selectedBodyLanguage, activeScriptEvent, scriptEventKey, isTeacherSpeaking)
+            Row(Modifier.fillMaxWidth().background(Color(0xFF050B18), RoundedCornerShape(14.dp)).padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                Column(Modifier.weight(1f)) {
+                    Text("DRS Study World", color = Color.White, style = MaterialTheme.typography.titleLarge)
+                    Text("My Teacher — Digital Board", color = Color(0xFFFFE500), style = MaterialTheme.typography.titleSmall)
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("My Teacher", color = Color.White)
+                    Switch(checked = teacherVisible, onCheckedChange = { teacherVisible = it })
+                }
+            }
+            DigitalClassroomBoard(selectedPoint, selectedExpression, selectedBodyLanguage, activeScriptEvent, scriptEventKey, isTeacherSpeaking, teacherVisible = teacherVisible)
             Column(Modifier.fillMaxWidth().background(Color(0xFFE8F0FE), RoundedCornerShape(12.dp)).padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("AUTOMATIC LESSON SCRIPT", style = MaterialTheme.typography.titleMedium)
                 Text("JSON events • कोई fixed duration cap नहीं • event timeline")
