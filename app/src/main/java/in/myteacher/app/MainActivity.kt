@@ -1324,104 +1324,14 @@ LaunchedEffect(scriptEventKey, scriptEvent) {
                 Text("Page " + (pageNumber + 1), color = Color.White)
                 TextButton(onClick = { pageNumber++; selectedId = null }) { Text("Next Page") }
             }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = {
-                    snapshot()
-                    snapshotInk()
-                    assets.indices.filter { assets[it].pageNumber >= pageNumber + 1 }.forEach { i ->
-                        assets[i] = assets[i].copy(pageNumber = assets[i].pageNumber + 1)
-                    }
-                    val shiftedInk = strokes.map { stroke ->
-                        if (stroke.pageNumber >= pageNumber + 1) stroke.copy(pageNumber = stroke.pageNumber + 1) else stroke
-                    }
-                    strokes.clear()
-                    strokes.addAll(shiftedInk)
-                    pageNumber += 1
-                    selectedId = null
-                    selectedIds.clear()
-                }) { Text("Insert Blank Page") }
-                OutlinedButton(
-                    enabled = pageNumber > 0 || assets.any { it.pageNumber > 0 } || strokes.any { it.pageNumber > 0 },
-                    onClick = {
-                        snapshot()
-                        snapshotInk()
-                        assets.removeAll { it.pageNumber == pageNumber }
-                        val remaining = assets.map { item ->
-                            if (item.pageNumber > pageNumber) item.copy(pageNumber = item.pageNumber - 1) else item
-                        }
-                        assets.clear()
-                        assets.addAll(remaining)
-                        val remainingInk = strokes.filter { it.pageNumber != pageNumber }.map { stroke ->
-                            if (stroke.pageNumber > pageNumber) stroke.copy(pageNumber = stroke.pageNumber - 1) else stroke
-                        }
-                        strokes.clear()
-                        strokes.addAll(remainingInk)
-                        pageNumber = (pageNumber - 1).coerceAtLeast(0)
-                        selectedId = null
-                        selectedIds.clear()
-                    }
-                ) { Text("Delete Current Page") }
-            }
             LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 itemsIndexed(boards) { index, _ ->
                     FilterChip(selected = boardIndex == index, onClick = { boardIndex = index; selectedId = null }, label = { Text("Board ${index + 1}") })
                 }
             }
-            Column(Modifier.fillMaxWidth().background(Color(0xFF303842), RoundedCornerShape(8.dp)).padding(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("INK COLOUR — selected colour is used on the board", color = Color.White)
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                    items(listOf("SELECT", "PAN", "PEN", "MARKER", "HIGHLIGHTER", "ERASER", "FULL ERASER", "LINE", "DOTTED LINE", "UNDERLINE", "RECTANGLE", "CIRCLE", "TRIANGLE", "ARROW")) { tool ->
-                        FilterChip(selected = drawTool == tool, onClick = {
-                            if (tool == "FULL ERASER") { snapshotInk(); strokes.removeAll { it.pageNumber == pageNumber }; activePoints = emptyList(); drawTool = "SELECT" }
-                            else drawTool = tool
-                        }, label = { Text(tool) })
-                    }
-                }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf(Color.Black, Color.Red, Color(0xFF1565C0), Color(0xFF2E7D32), Color(0xFFFFA000), Color(0xFF8E24AA), Color(0xFFE91E63), Color.White).forEach { swatch ->
-                        Box(Modifier.size(30.dp).clip(RoundedCornerShape(6.dp)).background(swatch).border(if (selectedInkColor == swatch) 3.dp else 1.dp, if (selectedInkColor == swatch) Color.Cyan else Color.Gray).clickable { selectedInkColor = swatch; inkHex = "#%06X".format(0xFFFFFF and swatch.toArgb()) })
-                    }
-                }
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    OutlinedTextField(value = inkHex, onValueChange = { inkHex = it }, label = { Text("HEX colour") }, modifier = Modifier.weight(1f), singleLine = true)
-                    Button(onClick = { runCatching { selectedInkColor = Color(android.graphics.Color.parseColor(if (inkHex.startsWith("#")) inkHex else "#$inkHex")) }.onSuccess { inkHex = "#%06X".format(0xFFFFFF and selectedInkColor.toArgb()) } }) { Text("Apply") }
-                }
-                Text("Thickness: ${inkWidth.toInt()} px", color = Color.White)
-                Slider(value = inkWidth, onValueChange = { inkWidth = it }, valueRange = 1f..24f)
-                Text("Transparency: ${(inkAlpha * 100).toInt()}%", color = Color.White)
-                Slider(value = inkAlpha, onValueChange = { inkAlpha = it }, valueRange = 0.1f..1f)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Button(onClick = { importMedia.launch(arrayOf("image/*", "video/*", "application/pdf")) }, modifier = Modifier.weight(1f)) { Text("Photo / PDF / Video Import") }
             }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                Button(onClick = { importMedia.launch(arrayOf("image/*", "video/*", "application/pdf")) }) { Text("Add image/video/PDF") }
-                OutlinedButton(onClick = { boardZoom = (boardZoom * 1.2f).coerceAtMost(3.5f) }) { Text("Zoom +") }
-                OutlinedButton(onClick = { boardZoom = (boardZoom / 1.2f).coerceAtLeast(0.5f) }) { Text("Zoom −") }
-                OutlinedButton(onClick = { boardZoom = 1f; boardPanX = 0f; boardPanY = 0f; drawTool = "SELECT" }) { Text("Reset View") }
-                OutlinedButton(onClick = { drawTool = if (drawTool == "PEN") "SELECT" else "PEN" }) { Text(if (drawTool == "PEN") "Pen ON" else "Pen") }
-                OutlinedButton(onClick = { drawTool = if (drawTool == "ERASER") "SELECT" else "ERASER" }) { Text(if (drawTool == "ERASER") "Eraser ON" else "Eraser") }
-                OutlinedButton(onClick = { snapshotInk(); strokes.removeAll { it.pageNumber == pageNumber }; activePoints = emptyList() }) { Text("Clear Ink") }
-                OutlinedButton(
-                    onClick = { copiedInk = strokes.filter { it.pageNumber == pageNumber }.map { it.copy(points = it.points.toList()) } },
-                    enabled = strokes.any { it.pageNumber == pageNumber }
-                ) { Text("Copy Ink") }
-                OutlinedButton(
-                    onClick = {
-                        if (copiedInk.isNotEmpty()) {
-                            snapshotInk()
-                            strokes.addAll(copiedInk.map { stroke ->
-                                stroke.copy(
-                                    points = stroke.points.map { point -> Offset(point.x + 28f, point.y + 28f) },
-                                    pageNumber = pageNumber
-                                )
-                            })
-                        }
-                    },
-                    enabled = copiedInk.isNotEmpty()
-                ) { Text("Paste Ink") }
-                OutlinedButton(onClick = { undoInk() }, enabled = inkUndo.isNotEmpty()) { Text("Undo Ink") }
-                OutlinedButton(onClick = { redoInk() }, enabled = inkRedo.isNotEmpty()) { Text("Redo Ink") }
-                OutlinedButton(onClick = { if (undo.isNotEmpty()) { redo.add(assets.toList()); val old = undo.removeAt(undo.lastIndex); assets.clear(); assets.addAll(old) } }, enabled = undo.isNotEmpty()) { Text("Undo") }
-                OutlinedButton(onClick = { if (redo.isNotEmpty()) { undo.add(assets.toList()); val next = redo.removeAt(redo.lastIndex); assets.clear(); assets.addAll(next) } }, enabled = redo.isNotEmpty()) { Text("Redo") }
-                OutlinedButton(onClick = { snapshot(); assets.clear(); selectedId = null }) { Text("Reset") }
             }
         }
         Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).onGloballyPositioned { coordinates ->
@@ -1556,42 +1466,16 @@ LaunchedEffect(scriptEventKey, scriptEvent) {
         }
         if (!fullScreen) {
             Text("Page " + (pageNumber + 1) + " • Items: " + pageAssets.size + " • Board " + (boardIndex + 1), color = Color.White)
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                TextButton(onClick = { selectedId?.let { id -> val i=assets.indexOfFirst { it.id==id }; if(i>=0){ snapshot(); assets[i]=assets[i].copy(locked=!assets[i].locked) } } }, enabled = selectedId != null) { Text("Lock / Unlock") }
-                TextButton(onClick = { multiSelect = !multiSelect; selectedIds.clear(); selectedId?.let { selectedIds.add(it) } }) { Text(if (multiSelect) "Multi-select ON" else "Multi-select") }
-                TextButton(onClick = {
-                    val ids = selectedIds.toSet()
-                    if (ids.size >= 2) {
-                        snapshot()
-                        val group = java.util.UUID.randomUUID().toString()
-                        assets.indices.filter { assets[it].id in ids }.forEach { i -> assets[i] = assets[i].copy(groupId = group) }
-                        multiSelect = false
-                    }
-                }, enabled = selectedIds.size >= 2) { Text("Group") }
-                TextButton(onClick = {
-                    val groups = selectedIds.mapNotNull { id -> assets.firstOrNull { it.id == id }?.groupId }.toSet()
-                    if (groups.isNotEmpty()) {
-                        snapshot()
-                        assets.indices.filter { assets[it].groupId in groups }.forEach { i -> assets[i] = assets[i].copy(groupId = null) }
-                    }
-                }, enabled = selectedIds.any { id -> assets.firstOrNull { it.id == id }?.groupId != null }) { Text("Ungroup") }
-                TextButton(onClick = { selectedId?.let { id -> val a=assets.firstOrNull { it.id==id }; if(a!=null){ snapshot(); assets.add(a.copy(id=java.util.UUID.randomUUID().toString(),x=a.x+24f,y=a.y+24f,locked=false,groupId=null)) } } }, enabled = selectedId != null) { Text("Duplicate") }
-                TextButton(onClick = { copiedAsset = selectedId?.let { id -> assets.firstOrNull { it.id == id } } }, enabled = selectedId != null) { Text("Copy") }
-                TextButton(onClick = { copiedAsset?.let { item -> snapshot(); val copy = item.copy(id=java.util.UUID.randomUUID().toString(), x=item.x+28f, y=item.y+28f, locked=false, pageNumber=pageNumber, groupId=null); assets.add(copy); selectedId=copy.id } }, enabled = copiedAsset != null) { Text("Paste") }
-                TextButton(onClick = { selectedId?.let { id -> snapshot(); assets.removeAll { it.id==id }; selectedId=null } }, enabled = selectedId != null) { Text("Delete") }
-                TextButton(onClick = { selectedId?.let { id -> updateAsset(id) { it.copy(rotation=it.rotation+90f) } } }, enabled = selectedId != null) { Text("Rotate") }
-                TextButton(onClick = { selectedId?.let { id -> val i=assets.indexOfFirst { it.id==id }; if(i>0){ snapshot(); val item=assets.removeAt(i); assets.add(i-1,item) } } }, enabled = selectedId != null) { Text("Layer Up") }
-                TextButton(onClick = { selectedId?.let { id -> val i=assets.indexOfFirst { it.id==id }; if(i>=0 && i<assets.lastIndex){ snapshot(); val item=assets.removeAt(i); assets.add(i+1,item) } } }, enabled = selectedId != null) { Text("Layer Down") }
-                TextButton(onClick = { selectedId?.let { id -> updateAsset(id) { it.copy(scale=(it.scale*1.15f).coerceAtMost(3f)) } } }, enabled = selectedId != null) { Text("Resize +") }
-                TextButton(onClick = { selectedId?.let { id -> updateAsset(id) { it.copy(scale=(it.scale/1.15f).coerceAtLeast(.35f)) } } }, enabled = selectedId != null) { Text("Resize −") }
-                TextButton(onClick = { selectedId?.let { id -> assets.firstOrNull { it.id == id && it.kind == BoardAssetKind.TEXT }?.let { textDraft = it.caption; textSizeSp = it.textSizeSp; textColorArgb = it.textColorArgb; textBackgroundArgb = it.textBackgroundArgb } }; showTextDialog=true }) { Text("Add / Edit Text") }
-
-
-
-
-
-
-
+            Row(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
+                    .background(Color(0xFF071426)).border(1.dp, Color(0xFF168BFF), RoundedCornerShape(14.dp)).padding(5.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                TextButton(onClick = { pageNumber = (pageNumber - 1).coerceAtLeast(0); selectedId = null }, enabled = pageNumber > 0, modifier = Modifier.weight(1f)) { Text("‹ Previous") }
+                TextButton(onClick = { pageNumber++; selectedId = null }, modifier = Modifier.weight(1f)) { Text("Next ›") }
+                TextButton(onClick = { snapshot(); snapshotInk(); assets.clear(); strokes.removeAll { it.pageNumber == pageNumber }; selectedId = null }, modifier = Modifier.weight(1f)) { Text("Clear Board") }
+                TextButton(onClick = { if (undo.isNotEmpty()) { redo.add(assets.toList()); val old = undo.removeAt(undo.lastIndex); assets.clear(); assets.addAll(old) } else undoInk() }, modifier = Modifier.weight(1f)) { Text("Undo") }
+                TextButton(onClick = { if (redo.isNotEmpty()) { undo.add(assets.toList()); val next = redo.removeAt(redo.lastIndex); assets.clear(); assets.addAll(next) } else redoInk() }, modifier = Modifier.weight(1f)) { Text("Redo") }
             }
             if (cropMode && selectedId != null) {
                 val cropIndex = assets.indexOfFirst { it.id == selectedId }
@@ -2137,26 +2021,18 @@ private fun TeacherStudio() {
                     textStyle = MaterialTheme.typography.bodyMedium.copy(color = Color.White)
                 )
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    OutlinedButton(onClick = { importScript.launch(arrayOf("application/json", "text/*")) }, modifier = Modifier.weight(1f)) { Text("Import") }
-                    OutlinedButton(onClick = { exportScript.launch("lesson-script.json") }, modifier = Modifier.weight(1f)) { Text("Export") }
-                    Button(onClick = { validateScript() }, modifier = Modifier.weight(1f)) { Text("Validate") }
-                }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     OutlinedButton(
                         onClick = {
                             if (!isPaused) { isPaused = true; tts.stop() }
                             else {
                                 isPaused = false
                                 val event = activeScriptEvent
-                                if (event != null && event.dialogue.isNotBlank()) {
-                                    tts.speak(event.dialogue, TextToSpeech.QUEUE_FLUSH, null, "lesson_resume_${currentEvent}")
-                                }
+                                if (event != null && event.dialogue.isNotBlank()) tts.speak(event.dialogue, TextToSpeech.QUEUE_FLUSH, null, "lesson_resume_${currentEvent}")
                             }
                         },
                         enabled = isPlaying,
                         modifier = Modifier.weight(1f)
                     ) { Text(if (isPaused) "Resume" else "Pause") }
-                    OutlinedButton(onClick = { stopScript() }, enabled = isPlaying, modifier = Modifier.weight(1f)) { Text("Stop Script") }
                 }
                 Text(scriptStatus, color = Color(0xFFB7D9FF), style = MaterialTheme.typography.bodySmall)
                 Text(recordingStatus, color = Color(0xFFB7D9FF), style = MaterialTheme.typography.bodySmall)
