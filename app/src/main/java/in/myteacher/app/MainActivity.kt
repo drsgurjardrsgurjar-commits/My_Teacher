@@ -595,7 +595,348 @@ private fun DigitalClassroomBoard(teacherPoint: String = "Full body", teacherExp
     }
 
 
-    LaunchedEffect(scriptEventKey, scriptEvent) {
+        fun performScriptFormula() {
+            if (formulaDraft.isNotBlank()) {
+                snapshot()
+                val item = BoardAsset(java.util.UUID.randomUUID().toString(), Uri.EMPTY, BoardAssetKind.TEXT,
+                    x = 40f, y = 40f, caption = formulaDraft, pageNumber = pageNumber,
+                    textSizeSp = 28f, textColorArgb = android.graphics.Color.BLACK,
+                    textBackgroundArgb = android.graphics.Color.TRANSPARENT)
+                assets.add(item)
+                selectedId = item.id
+            }
+            showFormulaDialog = false
+        
+    }
+
+    fun performScriptGeometry() {
+            snapshotInk()
+            snapshot()
+            val blue = Color(0xFF1565C0)
+            val a = Offset(110f, 300f); val b = Offset(390f, 300f); val c = Offset(250f, 75f)
+            val paths: List<List<Offset>> = when (geometryChoice) {
+                "Triangle (ABC)" -> listOf(listOf(a,b,c,a))
+                "Right angle (90°)" -> listOf(listOf(Offset(120f,310f),Offset(120f,100f),Offset(360f,100f)), listOf(Offset(120f,270f),Offset(160f,270f),Offset(160f,310f)))
+                "Parallel lines" -> listOf(listOf(Offset(90f,150f),Offset(420f,150f)), listOf(Offset(90f,280f),Offset(420f,280f)), listOf(Offset(180f,100f),Offset(240f,330f)))
+                "Angle (∠ABC)" -> listOf(listOf(Offset(130f,300f),Offset(250f,300f),Offset(370f,110f)), (0..24).map { n -> val t=n/24f; val angle=t * (-Math.PI/3.0); Offset(250f+55f*kotlin.math.cos(angle).toFloat(),300f+55f*kotlin.math.sin(angle).toFloat()) })
+                else -> listOf((0..72).map { n -> val angle=n*2.0*Math.PI/72.0; Offset(250f+115f*kotlin.math.cos(angle).toFloat(),190f+115f*kotlin.math.sin(angle).toFloat()) }, listOf(Offset(250f,190f),Offset(365f,190f)))
+            }
+            paths.forEach { points -> if (points.size > 1) strokes.add(BoardStroke(points, blue, 4f, pageNumber)) }
+            val labels = when (geometryChoice) {
+                "Triangle (ABC)" -> listOf("A" to Offset(90f,300f), "B" to Offset(395f,300f), "C" to Offset(250f,45f))
+                "Right angle (90°)" -> listOf("90°" to Offset(165f,275f))
+                "Parallel lines" -> listOf("l" to Offset(70f,140f), "m" to Offset(70f,270f))
+                "Angle (∠ABC)" -> listOf("B" to Offset(235f,315f), "A" to Offset(115f,305f), "C" to Offset(375f,90f))
+                else -> listOf("O" to Offset(260f,195f), "r" to Offset(305f,165f))
+            }
+            labels.forEach { (label, pos) -> assets.add(BoardAsset(java.util.UUID.randomUUID().toString(), Uri.EMPTY, BoardAssetKind.TEXT, x=pos.x, y=pos.y, caption=label, pageNumber=pageNumber, textSizeSp=20f, textColorArgb=blue.toArgb(), textBackgroundArgb=android.graphics.Color.TRANSPARENT)) }
+            selectedId = assets.lastOrNull()?.id
+            showGeometryDialog = false
+        
+    }
+
+    fun performScriptGraph() {
+                val m = graphSlopeDraft.toFloatOrNull() ?: 1f
+                val c = graphInterceptDraft.toFloatOrNull() ?: 0f
+                snapshotInk()
+                snapshot()
+                val left = 55f; val right = 455f; val top = 65f; val bottom = 365f
+                fun px(x: Float) = left + (x + 10f) / 20f * (right - left)
+                fun py(y: Float) = bottom - (y + 10f) / 20f * (bottom - top)
+                val gridColor = Color(0xFFB0BEC5)
+                for (tick in -10..10) {
+                    val x = px(tick.toFloat())
+                    val y = py(tick.toFloat())
+                    strokes.add(BoardStroke(listOf(Offset(x, top), Offset(x, bottom)), gridColor.copy(alpha = 0.45f), 1f, pageNumber))
+                    strokes.add(BoardStroke(listOf(Offset(left, y), Offset(right, y)), gridColor.copy(alpha = 0.45f), 1f, pageNumber))
+                }
+                strokes.add(BoardStroke(listOf(Offset(left, py(0f)), Offset(right, py(0f))), Color.DarkGray, 3f, pageNumber))
+                strokes.add(BoardStroke(listOf(Offset(px(0f), top), Offset(px(0f), bottom)), Color.DarkGray, 3f, pageNumber))
+                val graphPoints = (0..200).map { index ->
+                    val x = -10f + index / 10f
+                    Offset(px(x), py((m * x + c).coerceIn(-10f, 10f)))
+                }
+                strokes.add(BoardStroke(graphPoints, Color(0xFFD32F2F), 5f, pageNumber))
+                val label = "y = " + m + "x + (" + c + ")"
+                assets.add(BoardAsset(java.util.UUID.randomUUID().toString(), Uri.EMPTY, BoardAssetKind.TEXT,
+                    x = 65f, y = 22f, caption = label, pageNumber = pageNumber, textSizeSp = 18f,
+                    textColorArgb = android.graphics.Color.BLACK, textBackgroundArgb = android.graphics.Color.TRANSPARENT))
+                selectedId = assets.last().id
+                showGraphDialog = false
+            
+    }
+
+    fun performScriptScience() {
+            snapshotInk()
+            snapshot()
+            val blue = Color(0xFF1565C0)
+            val green = Color(0xFF2E7D32)
+            val red = Color(0xFFD32F2F)
+            val orange = Color(0xFFEF6C00)
+            fun line(points: List<Offset>, color: Color = blue, width: Float = 4f) {
+                if (points.size > 1) strokes.add(BoardStroke(points, color, width, pageNumber))
+            }
+            fun circle(cx: Float, cy: Float, rx: Float, ry: Float = rx, color: Color = blue) {
+                val pts = (0..72).map { n ->
+                    val a = n * 2.0 * Math.PI / 72.0
+                    Offset(cx + rx * kotlin.math.cos(a).toFloat(), cy + ry * kotlin.math.sin(a).toFloat())
+                }
+                line(pts, color)
+            }
+            fun label(value: String, x: Float, y: Float, color: Color = Color.Black) {
+                assets.add(BoardAsset(java.util.UUID.randomUUID().toString(), Uri.EMPTY, BoardAssetKind.TEXT,
+                    x=x, y=y, caption=value, pageNumber=pageNumber, textSizeSp=17f,
+                    textColorArgb=color.toArgb(), textBackgroundArgb=android.graphics.Color.TRANSPARENT))
+            }
+            when (scienceChoice) {
+                "Atom" -> {
+                    circle(245f, 205f, 18f, 18f, red)
+                    listOf(0.0, Math.PI/3.0, -Math.PI/3.0).forEach { angle ->
+                        val pts=(0..100).map { n ->
+                            val t=n*2.0*Math.PI/100.0
+                            val x=105f*kotlin.math.cos(t).toFloat()
+                            val y=45f*kotlin.math.sin(t).toFloat()
+                            Offset(245f+x*kotlin.math.cos(angle).toFloat()-y*kotlin.math.sin(angle).toFloat(),
+                                205f+x*kotlin.math.sin(angle).toFloat()+y*kotlin.math.cos(angle).toFloat())
+                        }
+                        line(pts, blue, 3f)
+                    }
+                    circle(245f,160f,6f,6f,green); circle(140f,205f,6f,6f,green); circle(350f,205f,6f,6f,green)
+                    label("Nucleus",270f,190f); label("Electron",365f,190f); label("Electron shells",90f,275f)
+                }
+                "Plant Cell" -> {
+                    line(listOf(Offset(100f,85f),Offset(390f,85f),Offset(420f,120f),Offset(420f,300f),Offset(390f,335f),Offset(100f,335f),Offset(70f,300f),Offset(70f,120f),Offset(100f,85f)), green, 6f)
+                    line(listOf(Offset(112f,110f),Offset(380f,110f),Offset(395f,130f),Offset(395f,290f),Offset(380f,310f),Offset(112f,310f),Offset(95f,290f),Offset(95f,130f),Offset(112f,110f)), blue, 3f)
+                    circle(165f,185f,35f,30f,red)
+                    circle(165f,185f,9f,9f,orange)
+                    line(listOf(Offset(220f,135f),Offset(340f,135f),Offset(365f,165f),Offset(340f,265f),Offset(220f,265f),Offset(195f,235f),Offset(220f,135f)), blue, 3f)
+                    listOf(Offset(270f,105f),Offset(330f,295f),Offset(120f,265f)).forEach { p -> circle(p.x,p.y,13f,9f,green) }
+                    label("Cell wall",75f,45f,green); label("Nucleus",115f,225f,red); label("Vacuole",270f,205f); label("Chloroplast",330f,315f,green)
+                }
+                "Water Cycle" -> {
+                    circle(105f,105f,32f,32f,orange)
+                    val cloud = listOf(Offset(235f,125f),Offset(275f,100f),Offset(315f,125f),Offset(350f,125f))
+                    cloud.forEach { circle(it.x,it.y,25f,19f,blue) }
+                    line(listOf(Offset(210f,140f),Offset(365f,140f)),blue,4f)
+                    for (x in listOf(250f,290f,330f)) line(listOf(Offset(x,165f),Offset(x-10f,205f)),blue,3f)
+                    line(listOf(Offset(70f,300f),Offset(420f,300f)),green,5f)
+                    line(listOf(Offset(120f,285f),Offset(150f,240f),Offset(180f,200f),Offset(210f,165f)),red,4f)
+                    line(listOf(Offset(390f,155f),Offset(410f,205f),Offset(390f,260f),Offset(350f,285f)),blue,4f)
+                    label("Sun",75f,55f,orange); label("Condensation",250f,55f); label("Precipitation",335f,215f,blue)
+                    label("Evaporation",115f,205f,red); label("Collection",205f,310f,green)
+                }
+                else -> {
+                    line(listOf(Offset(95f,130f),Offset(95f,260f),Offset(160f,260f)),blue,4f)
+                    line(listOf(Offset(160f,130f),Offset(160f,260f)),red,5f)
+                    line(listOf(Offset(95f,170f),Offset(160f,170f)),red,5f)
+                    line(listOf(Offset(160f,195f),Offset(225f,195f),Offset(245f,175f),Offset(265f,215f),Offset(285f,175f),Offset(305f,215f),Offset(325f,195f),Offset(365f,195f)),blue,4f)
+                    circle(385f,195f,30f,30f,orange)
+                    line(listOf(Offset(365f,195f),Offset(415f,195f)),orange,3f)
+                    line(listOf(Offset(385f,165f),Offset(385f,225f)),orange,3f)
+                    label("Battery",85f,95f,red); label("Resistor",240f,135f); label("Bulb",365f,235f,orange)
+                    label("+",105f,175f,Color.Black); label("−",135f,220f,Color.Black)
+                }
+            }
+            selectedId = assets.lastOrNull()?.id
+            showScienceDialog = false
+        
+    }
+
+    fun performScriptHumanBody() {
+            snapshotInk()
+            snapshot()
+            val blue = Color(0xFF1565C0)
+            val red = Color(0xFFD32F2F)
+            val green = Color(0xFF2E7D32)
+            val orange = Color(0xFFEF6C00)
+            fun line(points: List<Offset>, color: Color = blue, width: Float = 4f) {
+                if (points.size > 1) strokes.add(BoardStroke(points, color, width, pageNumber))
+            }
+            fun circle(cx: Float, cy: Float, rx: Float, ry: Float = rx, color: Color = blue) {
+                val pts=(0..64).map { n -> val a=n*2.0*Math.PI/64.0; Offset(cx+rx*kotlin.math.cos(a).toFloat(),cy+ry*kotlin.math.sin(a).toFloat()) }
+                line(pts,color)
+            }
+            fun label(value: String, x: Float, y: Float, color: Color = Color.Black) {
+                assets.add(BoardAsset(java.util.UUID.randomUUID().toString(), Uri.EMPTY, BoardAssetKind.TEXT,
+                    x=x,y=y,caption=value,pageNumber=pageNumber,textSizeSp=16f,
+                    textColorArgb=color.toArgb(),textBackgroundArgb=android.graphics.Color.TRANSPARENT))
+            }
+            // Common simplified human silhouette
+            when (humanBodyChoice) {
+                "Human Body" -> {
+                    circle(250f,82f,35f,35f,orange)
+                    line(listOf(Offset(250f,118f),Offset(250f,245f)),blue,7f)
+                    line(listOf(Offset(250f,145f),Offset(175f,205f),Offset(135f,285f)),blue,7f)
+                    line(listOf(Offset(250f,145f),Offset(325f,205f),Offset(365f,285f)),blue,7f)
+                    line(listOf(Offset(250f,245f),Offset(205f,330f),Offset(185f,390f)),blue,7f)
+                    line(listOf(Offset(250f,245f),Offset(295f,330f),Offset(315f,390f)),blue,7f)
+                    label("Head",300f,65f); label("Torso",300f,165f); label("Arms",95f,215f); label("Legs",325f,345f)
+                }
+                "Digestive System" -> {
+                    circle(250f,82f,30f,30f,orange)
+                    line(listOf(Offset(250f,115f),Offset(250f,150f)),blue,5f)
+                    line(listOf(Offset(205f,145f),Offset(295f,145f),Offset(315f,280f),Offset(185f,280f),Offset(205f,145f)),blue,3f)
+                    line(listOf(Offset(250f,150f),Offset(250f,185f),Offset(230f,205f)),orange,5f)
+                    line(listOf(Offset(230f,205f),Offset(270f,205f),Offset(275f,235f),Offset(225f,235f),Offset(230f,205f)),orange,5f)
+                    (0..4).forEach { n -> line(listOf(Offset(220f,245f+n*7f),Offset(280f,245f+n*7f)),green,3f) }
+                    line(listOf(Offset(250f,280f),Offset(250f,315f)),red,4f)
+                    label("Mouth / Oesophagus",310f,125f); label("Stomach",300f,205f,orange); label("Small intestine",65f,255f,green); label("Large intestine",300f,270f)
+                }
+                "Respiratory System" -> {
+                    line(listOf(Offset(250f,110f),Offset(250f,175f),Offset(230f,195f)),blue,6f)
+                    line(listOf(Offset(250f,175f),Offset(270f,195f)),blue,6f)
+                    circle(205f,235f,48f,75f,red); circle(295f,235f,48f,75f,red)
+                    line(listOf(Offset(230f,195f),Offset(205f,190f)),blue,4f)
+                    line(listOf(Offset(270f,195f),Offset(295f,190f)),blue,4f)
+                    for (n in 0..4) {
+                        line(listOf(Offset(250f,205f+n*18f),Offset(205f,205f+n*18f)),blue,2f)
+                        line(listOf(Offset(250f,205f+n*18f),Offset(295f,205f+n*18f)),blue,2f)
+                    }
+                    line(listOf(Offset(160f,320f),Offset(340f,320f)),green,4f)
+                    label("Trachea",285f,145f); label("Right lung",75f,220f,red); label("Left lung",330f,220f,red); label("Diaphragm",185f,330f,green)
+                }
+                "Circulatory System" -> {
+                    circle(250f,82f,30f,30f,orange)
+                    line(listOf(Offset(250f,115f),Offset(250f,330f)),blue,3f)
+                    line(listOf(Offset(250f,155f),Offset(175f,205f),Offset(150f,285f)),red,4f)
+                    line(listOf(Offset(250f,155f),Offset(325f,205f),Offset(350f,285f)),red,4f)
+                    line(listOf(Offset(250f,300f),Offset(205f,355f),Offset(195f,395f)),blue,4f)
+                    line(listOf(Offset(250f,300f),Offset(295f,355f),Offset(305f,395f)),blue,4f)
+                    circle(250f,205f,24f,28f,red)
+                    line(listOf(Offset(250f,180f),Offset(235f,160f)),red,3f)
+                    line(listOf(Offset(250f,180f),Offset(265f,160f)),red,3f)
+                    label("Heart",285f,190f,red); label("Arteries",85f,220f,red); label("Veins",355f,250f,blue)
+                }
+                else -> {
+                    circle(250f,82f,30f,30f,orange)
+                    line(listOf(Offset(250f,115f),Offset(250f,330f)),blue,6f)
+                    line(listOf(Offset(250f,145f),Offset(175f,205f),Offset(145f,285f)),blue,5f)
+                    line(listOf(Offset(250f,145f),Offset(325f,205f),Offset(355f,285f)),blue,5f)
+                    line(listOf(Offset(250f,330f),Offset(205f,385f)),blue,6f)
+                    line(listOf(Offset(250f,330f),Offset(295f,385f)),blue,6f)
+                    listOf(140f,190f,240f,290f).forEach { y -> line(listOf(Offset(225f,y),Offset(275f,y)),red,3f) }
+                    line(listOf(Offset(250f,115f),Offset(250f,330f)),red,4f)
+                    label("Skull",300f,70f); label("Rib cage",300f,190f); label("Spine",100f,215f); label("Pelvis",290f,300f)
+                }
+            }
+            selectedId = assets.lastOrNull()?.id
+            showHumanBodyDialog = false
+        
+    }
+
+    fun performScriptMap() {
+            snapshotInk()
+            snapshot()
+            val blue = Color(0xFF1565C0)
+            val green = Color(0xFF2E7D32)
+            val orange = Color(0xFFEF6C00)
+            val red = Color(0xFFD32F2F)
+            fun line(points: List<Offset>, color: Color = blue, width: Float = 4f) {
+                if (points.size > 1) strokes.add(BoardStroke(points, color, width, pageNumber))
+            }
+            fun label(value: String, x: Float, y: Float, color: Color = Color.Black) {
+                assets.add(BoardAsset(java.util.UUID.randomUUID().toString(), Uri.EMPTY, BoardAssetKind.TEXT,
+                    x=x, y=y, caption=value, pageNumber=pageNumber, textSizeSp=16f,
+                    textColorArgb=color.toArgb(), textBackgroundArgb=android.graphics.Color.TRANSPARENT))
+            }
+            fun poly(points: List<Pair<Float,Float>>, color: Color = blue, width: Float = 4f) {
+                line(points.map { Offset(it.first, it.second) }, color, width)
+            }
+            if (mapChoice == "World Map") {
+                // Simplified continent silhouettes, intentionally not a precise coastline map.
+                poly(listOf(70f to 115f,95f to 85f,135f to 75f,165f to 95f,180f to 130f,160f to 155f,145f to 190f,125f to 220f,110f to 195f,95f to 160f,75f to 145f,70f to 115f), green, 5f)
+                poly(listOf(145f to 225f,175f to 240f,190f to 280f,180f to 330f,160f to 355f,145f to 315f,135f to 270f,145f to 225f), green, 5f)
+                poly(listOf(205f to 105f,245f to 85f,290f to 95f,315f to 125f,300f to 155f,270f to 165f,250f to 195f,220f to 175f,195f to 145f,205f to 105f), green, 5f)
+                poly(listOf(245f to 185f,275f to 175f,300f to 205f,295f to 260f,275f to 305f,250f to 280f,235f to 230f,245f to 185f), green, 5f)
+                poly(listOf(300f to 105f,350f to 90f,400f to 110f,430f to 145f,410f to 175f,370f to 165f,345f to 185f,315f to 155f,300f to 105f), green, 5f)
+                poly(listOf(365f to 265f,395f to 255f,420f to 275f,410f to 300f,380f to 305f,365f to 265f), green, 5f)
+                label("N. America",65f,55f); label("S. America",125f,360f)
+                label("Europe",225f,55f); label("Africa",255f,320f)
+                label("Asia",365f,65f); label("Australia",365f,315f)
+                line(listOf(Offset(55f,210f),Offset(445f,210f)), red, 2f)
+                label("Equator",55f,215f,red)
+                line(listOf(Offset(300f,55f),Offset(300f,365f)), orange, 2f)
+                label("Prime Meridian",305f,365f,orange)
+                label("WORLD MAP — SCHEMATIC",110f,20f,blue)
+            } else {
+                // Approximate mainland India outline; internal state borders are not represented.
+                poly(listOf(
+                    230f to 55f, 265f to 70f, 290f to 95f, 325f to 105f, 350f to 135f,
+                    385f to 150f, 365f to 180f, 345f to 195f, 335f to 230f, 310f to 255f,
+                    295f to 285f, 275f to 325f, 250f to 365f, 230f to 340f, 215f to 305f,
+                    195f to 275f, 180f to 245f, 160f to 220f, 140f to 195f, 120f to 170f,
+                    145f to 150f, 165f to 125f, 185f to 105f, 205f to 85f, 230f to 55f
+                ), green, 5f)
+                // North-east region shown separately to keep the simplified outline readable.
+                poly(listOf(365f to 155f,395f to 145f,430f to 160f,420f to 180f,390f to 175f), green, 4f)
+                label("INDIA (schematic)",45f,35f,blue)
+                label("Rajasthan",65f,145f,orange)
+                label("Delhi",205f,112f,red)
+                label("Mumbai",105f,225f,red)
+                label("Kolkata",330f,205f,red)
+                label("Chennai",270f,335f,red)
+                label("Bengaluru",205f,285f,red)
+                label("Hyderabad",245f,235f,red)
+                label("Jammu & Kashmir",65f,75f,orange)
+                label("North-East",375f,115f,orange)
+                label("Arabian Sea",35f,270f,blue)
+                label("Bay of Bengal",350f,265f,blue)
+                label("No state borders • not to scale",95f,375f,Color.DarkGray)
+            }
+            selectedId = assets.lastOrNull()?.id
+            showMapDialog = false
+        
+    }
+
+    fun performScriptTimeline() {
+            snapshotInk()
+            snapshot()
+            val blue = Color(0xFF1565C0)
+            val red = Color(0xFFD32F2F)
+            val green = Color(0xFF2E7D32)
+            val orange = Color(0xFFEF6C00)
+            fun line(points: List<Offset>, color: Color, width: Float = 3f) {
+                if (points.size > 1) strokes.add(BoardStroke(points, color, width, pageNumber))
+            }
+            fun label(value: String, x: Float, y: Float, color: Color = Color.Black, size: Float = 14f) {
+                assets.add(BoardAsset(java.util.UUID.randomUUID().toString(), Uri.EMPTY, BoardAssetKind.TEXT,
+                    x=x, y=y, caption=value, pageNumber=pageNumber, textSizeSp=size,
+                    textColorArgb=color.toArgb(), textBackgroundArgb=android.graphics.Color.TRANSPARENT))
+            }
+            val startX = 65f
+            val endX = 445f
+            val axisY = 205f
+            line(listOf(Offset(startX,axisY),Offset(endX,axisY)), blue, 5f)
+            val events = listOf(
+                Triple("सिंधु सभ्यता","c. 2600–1900 BCE",green),
+                Triple("वैदिक काल","c. 1500–600 BCE",orange),
+                Triple("मौर्य साम्राज्य","322–185 BCE",red),
+                Triple("गुप्त काल","c. 4th–6th CE",green),
+                Triple("दिल्ली सल्तनत","1206–1526",orange),
+                Triple("मुगल काल","1526–1857",red),
+                Triple("1857 का विद्रोह","1857",green),
+                Triple("स्वतंत्रता","1947",blue)
+            )
+            events.forEachIndexed { index, event ->
+                val x = startX + index * ((endX-startX)/7f)
+                val top = index % 2 == 0
+                val stemY = if (top) 145f else 265f
+                line(listOf(Offset(x,axisY),Offset(x,stemY)), event.third, 3f)
+                line((0..24).map { n ->
+                    val a=n*2.0*Math.PI/24.0
+                    Offset(x+6f*kotlin.math.cos(a).toFloat(),axisY+6f*kotlin.math.sin(a).toFloat())
+                },event.third,3f)
+                val labelX = (x - 35f).coerceIn(45f,385f)
+                label(event.first,labelX,if(top) 105f else 275f,event.third,13f)
+                label(event.second,labelX,if(top) 125f else 295f,Color.DarkGray,11f)
+            }
+            label("भारतीय इतिहास — प्रमुख पड़ाव",105f,35f,blue,20f)
+            label("BCE = ईसा पूर्व  |  CE = ईस्वी",125f,365f,Color.DarkGray,12f)
+            selectedId = assets.lastOrNull()?.id
+            showTimelineDialog = false
+        
+    }
+LaunchedEffect(scriptEventKey, scriptEvent) {
         val event = scriptEvent ?: return@LaunchedEffect
         if (scriptEventKey == 0) return@LaunchedEffect
         val action = event.boardAction.lowercase(Locale.ROOT)
@@ -1107,53 +1448,7 @@ private fun DigitalClassroomBoard(teacherPoint: String = "Full body", teacherExp
                 Text("सिंधु सभ्यता → वैदिक काल → मौर्य → गुप्त → दिल्ली सल्तनत → मुगल → 1857 → 1947", style = MaterialTheme.typography.bodySmall)
             }
         },
-        confirmButton = { TextButton(onClick = {
-            snapshotInk()
-            snapshot()
-            val blue = Color(0xFF1565C0)
-            val red = Color(0xFFD32F2F)
-            val green = Color(0xFF2E7D32)
-            val orange = Color(0xFFEF6C00)
-            fun line(points: List<Offset>, color: Color, width: Float = 3f) {
-                if (points.size > 1) strokes.add(BoardStroke(points, color, width, pageNumber))
-            }
-            fun label(value: String, x: Float, y: Float, color: Color = Color.Black, size: Float = 14f) {
-                assets.add(BoardAsset(java.util.UUID.randomUUID().toString(), Uri.EMPTY, BoardAssetKind.TEXT,
-                    x=x, y=y, caption=value, pageNumber=pageNumber, textSizeSp=size,
-                    textColorArgb=color.toArgb(), textBackgroundArgb=android.graphics.Color.TRANSPARENT))
-            }
-            val startX = 65f
-            val endX = 445f
-            val axisY = 205f
-            line(listOf(Offset(startX,axisY),Offset(endX,axisY)), blue, 5f)
-            val events = listOf(
-                Triple("सिंधु सभ्यता","c. 2600–1900 BCE",green),
-                Triple("वैदिक काल","c. 1500–600 BCE",orange),
-                Triple("मौर्य साम्राज्य","322–185 BCE",red),
-                Triple("गुप्त काल","c. 4th–6th CE",green),
-                Triple("दिल्ली सल्तनत","1206–1526",orange),
-                Triple("मुगल काल","1526–1857",red),
-                Triple("1857 का विद्रोह","1857",green),
-                Triple("स्वतंत्रता","1947",blue)
-            )
-            events.forEachIndexed { index, event ->
-                val x = startX + index * ((endX-startX)/7f)
-                val top = index % 2 == 0
-                val stemY = if (top) 145f else 265f
-                line(listOf(Offset(x,axisY),Offset(x,stemY)), event.third, 3f)
-                line((0..24).map { n ->
-                    val a=n*2.0*Math.PI/24.0
-                    Offset(x+6f*kotlin.math.cos(a).toFloat(),axisY+6f*kotlin.math.sin(a).toFloat())
-                },event.third,3f)
-                val labelX = (x - 35f).coerceIn(45f,385f)
-                label(event.first,labelX,if(top) 105f else 275f,event.third,13f)
-                label(event.second,labelX,if(top) 125f else 295f,Color.DarkGray,11f)
-            }
-            label("भारतीय इतिहास — प्रमुख पड़ाव",105f,35f,blue,20f)
-            label("BCE = ईसा पूर्व  |  CE = ईस्वी",125f,365f,Color.DarkGray,12f)
-            selectedId = assets.lastOrNull()?.id
-            showTimelineDialog = false
-        }) { Text("Insert Timeline") } },
+        confirmButton = { TextButton(onClick = { performScriptTimeline() }) { Text("Insert Timeline") } },
         dismissButton = { TextButton(onClick = { showTimelineDialog = false }) { Text("Cancel") } }
     )
 
@@ -1171,68 +1466,7 @@ private fun DigitalClassroomBoard(teacherPoint: String = "Full body", teacherExp
                 Text("यह शिक्षण के लिए simplified schematic है; scale या exact political boundaries के लिए नहीं।", style = MaterialTheme.typography.bodySmall)
             }
         },
-        confirmButton = { TextButton(onClick = {
-            snapshotInk()
-            snapshot()
-            val blue = Color(0xFF1565C0)
-            val green = Color(0xFF2E7D32)
-            val orange = Color(0xFFEF6C00)
-            val red = Color(0xFFD32F2F)
-            fun line(points: List<Offset>, color: Color = blue, width: Float = 4f) {
-                if (points.size > 1) strokes.add(BoardStroke(points, color, width, pageNumber))
-            }
-            fun label(value: String, x: Float, y: Float, color: Color = Color.Black) {
-                assets.add(BoardAsset(java.util.UUID.randomUUID().toString(), Uri.EMPTY, BoardAssetKind.TEXT,
-                    x=x, y=y, caption=value, pageNumber=pageNumber, textSizeSp=16f,
-                    textColorArgb=color.toArgb(), textBackgroundArgb=android.graphics.Color.TRANSPARENT))
-            }
-            fun poly(points: List<Pair<Float,Float>>, color: Color = blue, width: Float = 4f) {
-                line(points.map { Offset(it.first, it.second) }, color, width)
-            }
-            if (mapChoice == "World Map") {
-                // Simplified continent silhouettes, intentionally not a precise coastline map.
-                poly(listOf(70f to 115f,95f to 85f,135f to 75f,165f to 95f,180f to 130f,160f to 155f,145f to 190f,125f to 220f,110f to 195f,95f to 160f,75f to 145f,70f to 115f), green, 5f)
-                poly(listOf(145f to 225f,175f to 240f,190f to 280f,180f to 330f,160f to 355f,145f to 315f,135f to 270f,145f to 225f), green, 5f)
-                poly(listOf(205f to 105f,245f to 85f,290f to 95f,315f to 125f,300f to 155f,270f to 165f,250f to 195f,220f to 175f,195f to 145f,205f to 105f), green, 5f)
-                poly(listOf(245f to 185f,275f to 175f,300f to 205f,295f to 260f,275f to 305f,250f to 280f,235f to 230f,245f to 185f), green, 5f)
-                poly(listOf(300f to 105f,350f to 90f,400f to 110f,430f to 145f,410f to 175f,370f to 165f,345f to 185f,315f to 155f,300f to 105f), green, 5f)
-                poly(listOf(365f to 265f,395f to 255f,420f to 275f,410f to 300f,380f to 305f,365f to 265f), green, 5f)
-                label("N. America",65f,55f); label("S. America",125f,360f)
-                label("Europe",225f,55f); label("Africa",255f,320f)
-                label("Asia",365f,65f); label("Australia",365f,315f)
-                line(listOf(Offset(55f,210f),Offset(445f,210f)), red, 2f)
-                label("Equator",55f,215f,red)
-                line(listOf(Offset(300f,55f),Offset(300f,365f)), orange, 2f)
-                label("Prime Meridian",305f,365f,orange)
-                label("WORLD MAP — SCHEMATIC",110f,20f,blue)
-            } else {
-                // Approximate mainland India outline; internal state borders are not represented.
-                poly(listOf(
-                    230f to 55f, 265f to 70f, 290f to 95f, 325f to 105f, 350f to 135f,
-                    385f to 150f, 365f to 180f, 345f to 195f, 335f to 230f, 310f to 255f,
-                    295f to 285f, 275f to 325f, 250f to 365f, 230f to 340f, 215f to 305f,
-                    195f to 275f, 180f to 245f, 160f to 220f, 140f to 195f, 120f to 170f,
-                    145f to 150f, 165f to 125f, 185f to 105f, 205f to 85f, 230f to 55f
-                ), green, 5f)
-                // North-east region shown separately to keep the simplified outline readable.
-                poly(listOf(365f to 155f,395f to 145f,430f to 160f,420f to 180f,390f to 175f), green, 4f)
-                label("INDIA (schematic)",45f,35f,blue)
-                label("Rajasthan",65f,145f,orange)
-                label("Delhi",205f,112f,red)
-                label("Mumbai",105f,225f,red)
-                label("Kolkata",330f,205f,red)
-                label("Chennai",270f,335f,red)
-                label("Bengaluru",205f,285f,red)
-                label("Hyderabad",245f,235f,red)
-                label("Jammu & Kashmir",65f,75f,orange)
-                label("North-East",375f,115f,orange)
-                label("Arabian Sea",35f,270f,blue)
-                label("Bay of Bengal",350f,265f,blue)
-                label("No state borders • not to scale",95f,375f,Color.DarkGray)
-            }
-            selectedId = assets.lastOrNull()?.id
-            showMapDialog = false
-        }) { Text("Insert Map") } },
+        confirmButton = { TextButton(onClick = { performScriptMap() }) { Text("Insert Map") } },
         dismissButton = { TextButton(onClick = { showMapDialog = false }) { Text("Cancel") } }
     )
 
@@ -1250,86 +1484,7 @@ private fun DigitalClassroomBoard(teacherPoint: String = "Full body", teacherExp
                 Text("शैक्षिक schematic diagram current board page पर labels सहित बनेगा।", style = MaterialTheme.typography.bodySmall)
             }
         },
-        confirmButton = { TextButton(onClick = {
-            snapshotInk()
-            snapshot()
-            val blue = Color(0xFF1565C0)
-            val red = Color(0xFFD32F2F)
-            val green = Color(0xFF2E7D32)
-            val orange = Color(0xFFEF6C00)
-            fun line(points: List<Offset>, color: Color = blue, width: Float = 4f) {
-                if (points.size > 1) strokes.add(BoardStroke(points, color, width, pageNumber))
-            }
-            fun circle(cx: Float, cy: Float, rx: Float, ry: Float = rx, color: Color = blue) {
-                val pts=(0..64).map { n -> val a=n*2.0*Math.PI/64.0; Offset(cx+rx*kotlin.math.cos(a).toFloat(),cy+ry*kotlin.math.sin(a).toFloat()) }
-                line(pts,color)
-            }
-            fun label(value: String, x: Float, y: Float, color: Color = Color.Black) {
-                assets.add(BoardAsset(java.util.UUID.randomUUID().toString(), Uri.EMPTY, BoardAssetKind.TEXT,
-                    x=x,y=y,caption=value,pageNumber=pageNumber,textSizeSp=16f,
-                    textColorArgb=color.toArgb(),textBackgroundArgb=android.graphics.Color.TRANSPARENT))
-            }
-            // Common simplified human silhouette
-            when (humanBodyChoice) {
-                "Human Body" -> {
-                    circle(250f,82f,35f,35f,orange)
-                    line(listOf(Offset(250f,118f),Offset(250f,245f)),blue,7f)
-                    line(listOf(Offset(250f,145f),Offset(175f,205f),Offset(135f,285f)),blue,7f)
-                    line(listOf(Offset(250f,145f),Offset(325f,205f),Offset(365f,285f)),blue,7f)
-                    line(listOf(Offset(250f,245f),Offset(205f,330f),Offset(185f,390f)),blue,7f)
-                    line(listOf(Offset(250f,245f),Offset(295f,330f),Offset(315f,390f)),blue,7f)
-                    label("Head",300f,65f); label("Torso",300f,165f); label("Arms",95f,215f); label("Legs",325f,345f)
-                }
-                "Digestive System" -> {
-                    circle(250f,82f,30f,30f,orange)
-                    line(listOf(Offset(250f,115f),Offset(250f,150f)),blue,5f)
-                    line(listOf(Offset(205f,145f),Offset(295f,145f),Offset(315f,280f),Offset(185f,280f),Offset(205f,145f)),blue,3f)
-                    line(listOf(Offset(250f,150f),Offset(250f,185f),Offset(230f,205f)),orange,5f)
-                    line(listOf(Offset(230f,205f),Offset(270f,205f),Offset(275f,235f),Offset(225f,235f),Offset(230f,205f)),orange,5f)
-                    (0..4).forEach { n -> line(listOf(Offset(220f,245f+n*7f),Offset(280f,245f+n*7f)),green,3f) }
-                    line(listOf(Offset(250f,280f),Offset(250f,315f)),red,4f)
-                    label("Mouth / Oesophagus",310f,125f); label("Stomach",300f,205f,orange); label("Small intestine",65f,255f,green); label("Large intestine",300f,270f)
-                }
-                "Respiratory System" -> {
-                    line(listOf(Offset(250f,110f),Offset(250f,175f),Offset(230f,195f)),blue,6f)
-                    line(listOf(Offset(250f,175f),Offset(270f,195f)),blue,6f)
-                    circle(205f,235f,48f,75f,red); circle(295f,235f,48f,75f,red)
-                    line(listOf(Offset(230f,195f),Offset(205f,190f)),blue,4f)
-                    line(listOf(Offset(270f,195f),Offset(295f,190f)),blue,4f)
-                    for (n in 0..4) {
-                        line(listOf(Offset(250f,205f+n*18f),Offset(205f,205f+n*18f)),blue,2f)
-                        line(listOf(Offset(250f,205f+n*18f),Offset(295f,205f+n*18f)),blue,2f)
-                    }
-                    line(listOf(Offset(160f,320f),Offset(340f,320f)),green,4f)
-                    label("Trachea",285f,145f); label("Right lung",75f,220f,red); label("Left lung",330f,220f,red); label("Diaphragm",185f,330f,green)
-                }
-                "Circulatory System" -> {
-                    circle(250f,82f,30f,30f,orange)
-                    line(listOf(Offset(250f,115f),Offset(250f,330f)),blue,3f)
-                    line(listOf(Offset(250f,155f),Offset(175f,205f),Offset(150f,285f)),red,4f)
-                    line(listOf(Offset(250f,155f),Offset(325f,205f),Offset(350f,285f)),red,4f)
-                    line(listOf(Offset(250f,300f),Offset(205f,355f),Offset(195f,395f)),blue,4f)
-                    line(listOf(Offset(250f,300f),Offset(295f,355f),Offset(305f,395f)),blue,4f)
-                    circle(250f,205f,24f,28f,red)
-                    line(listOf(Offset(250f,180f),Offset(235f,160f)),red,3f)
-                    line(listOf(Offset(250f,180f),Offset(265f,160f)),red,3f)
-                    label("Heart",285f,190f,red); label("Arteries",85f,220f,red); label("Veins",355f,250f,blue)
-                }
-                else -> {
-                    circle(250f,82f,30f,30f,orange)
-                    line(listOf(Offset(250f,115f),Offset(250f,330f)),blue,6f)
-                    line(listOf(Offset(250f,145f),Offset(175f,205f),Offset(145f,285f)),blue,5f)
-                    line(listOf(Offset(250f,145f),Offset(325f,205f),Offset(355f,285f)),blue,5f)
-                    line(listOf(Offset(250f,330f),Offset(205f,385f)),blue,6f)
-                    line(listOf(Offset(250f,330f),Offset(295f,385f)),blue,6f)
-                    listOf(140f,190f,240f,290f).forEach { y -> line(listOf(Offset(225f,y),Offset(275f,y)),red,3f) }
-                    line(listOf(Offset(250f,115f),Offset(250f,330f)),red,4f)
-                    label("Skull",300f,70f); label("Rib cage",300f,190f); label("Spine",100f,215f); label("Pelvis",290f,300f)
-                }
-            }
-            selectedId = assets.lastOrNull()?.id
-            showHumanBodyDialog = false
-        }) { Text("Insert Diagram") } },
+        confirmButton = { TextButton(onClick = { performScriptHumanBody() }) { Text("Insert Diagram") } },
         dismissButton = { TextButton(onClick = { showHumanBodyDialog = false }) { Text("Cancel") } }
     )
 
@@ -1347,80 +1502,7 @@ private fun DigitalClassroomBoard(teacherPoint: String = "Full body", teacherExp
                 Text("Diagram current board page पर editable ink और labels के रूप में जुड़ेगा।", style = MaterialTheme.typography.bodySmall)
             }
         },
-        confirmButton = { TextButton(onClick = {
-            snapshotInk()
-            snapshot()
-            val blue = Color(0xFF1565C0)
-            val green = Color(0xFF2E7D32)
-            val red = Color(0xFFD32F2F)
-            val orange = Color(0xFFEF6C00)
-            fun line(points: List<Offset>, color: Color = blue, width: Float = 4f) {
-                if (points.size > 1) strokes.add(BoardStroke(points, color, width, pageNumber))
-            }
-            fun circle(cx: Float, cy: Float, rx: Float, ry: Float = rx, color: Color = blue) {
-                val pts = (0..72).map { n ->
-                    val a = n * 2.0 * Math.PI / 72.0
-                    Offset(cx + rx * kotlin.math.cos(a).toFloat(), cy + ry * kotlin.math.sin(a).toFloat())
-                }
-                line(pts, color)
-            }
-            fun label(value: String, x: Float, y: Float, color: Color = Color.Black) {
-                assets.add(BoardAsset(java.util.UUID.randomUUID().toString(), Uri.EMPTY, BoardAssetKind.TEXT,
-                    x=x, y=y, caption=value, pageNumber=pageNumber, textSizeSp=17f,
-                    textColorArgb=color.toArgb(), textBackgroundArgb=android.graphics.Color.TRANSPARENT))
-            }
-            when (scienceChoice) {
-                "Atom" -> {
-                    circle(245f, 205f, 18f, 18f, red)
-                    listOf(0.0, Math.PI/3.0, -Math.PI/3.0).forEach { angle ->
-                        val pts=(0..100).map { n ->
-                            val t=n*2.0*Math.PI/100.0
-                            val x=105f*kotlin.math.cos(t).toFloat()
-                            val y=45f*kotlin.math.sin(t).toFloat()
-                            Offset(245f+x*kotlin.math.cos(angle).toFloat()-y*kotlin.math.sin(angle).toFloat(),
-                                205f+x*kotlin.math.sin(angle).toFloat()+y*kotlin.math.cos(angle).toFloat())
-                        }
-                        line(pts, blue, 3f)
-                    }
-                    circle(245f,160f,6f,6f,green); circle(140f,205f,6f,6f,green); circle(350f,205f,6f,6f,green)
-                    label("Nucleus",270f,190f); label("Electron",365f,190f); label("Electron shells",90f,275f)
-                }
-                "Plant Cell" -> {
-                    line(listOf(Offset(100f,85f),Offset(390f,85f),Offset(420f,120f),Offset(420f,300f),Offset(390f,335f),Offset(100f,335f),Offset(70f,300f),Offset(70f,120f),Offset(100f,85f)), green, 6f)
-                    line(listOf(Offset(112f,110f),Offset(380f,110f),Offset(395f,130f),Offset(395f,290f),Offset(380f,310f),Offset(112f,310f),Offset(95f,290f),Offset(95f,130f),Offset(112f,110f)), blue, 3f)
-                    circle(165f,185f,35f,30f,red)
-                    circle(165f,185f,9f,9f,orange)
-                    line(listOf(Offset(220f,135f),Offset(340f,135f),Offset(365f,165f),Offset(340f,265f),Offset(220f,265f),Offset(195f,235f),Offset(220f,135f)), blue, 3f)
-                    listOf(Offset(270f,105f),Offset(330f,295f),Offset(120f,265f)).forEach { p -> circle(p.x,p.y,13f,9f,green) }
-                    label("Cell wall",75f,45f,green); label("Nucleus",115f,225f,red); label("Vacuole",270f,205f); label("Chloroplast",330f,315f,green)
-                }
-                "Water Cycle" -> {
-                    circle(105f,105f,32f,32f,orange)
-                    val cloud = listOf(Offset(235f,125f),Offset(275f,100f),Offset(315f,125f),Offset(350f,125f))
-                    cloud.forEach { circle(it.x,it.y,25f,19f,blue) }
-                    line(listOf(Offset(210f,140f),Offset(365f,140f)),blue,4f)
-                    for (x in listOf(250f,290f,330f)) line(listOf(Offset(x,165f),Offset(x-10f,205f)),blue,3f)
-                    line(listOf(Offset(70f,300f),Offset(420f,300f)),green,5f)
-                    line(listOf(Offset(120f,285f),Offset(150f,240f),Offset(180f,200f),Offset(210f,165f)),red,4f)
-                    line(listOf(Offset(390f,155f),Offset(410f,205f),Offset(390f,260f),Offset(350f,285f)),blue,4f)
-                    label("Sun",75f,55f,orange); label("Condensation",250f,55f); label("Precipitation",335f,215f,blue)
-                    label("Evaporation",115f,205f,red); label("Collection",205f,310f,green)
-                }
-                else -> {
-                    line(listOf(Offset(95f,130f),Offset(95f,260f),Offset(160f,260f)),blue,4f)
-                    line(listOf(Offset(160f,130f),Offset(160f,260f)),red,5f)
-                    line(listOf(Offset(95f,170f),Offset(160f,170f)),red,5f)
-                    line(listOf(Offset(160f,195f),Offset(225f,195f),Offset(245f,175f),Offset(265f,215f),Offset(285f,175f),Offset(305f,215f),Offset(325f,195f),Offset(365f,195f)),blue,4f)
-                    circle(385f,195f,30f,30f,orange)
-                    line(listOf(Offset(365f,195f),Offset(415f,195f)),orange,3f)
-                    line(listOf(Offset(385f,165f),Offset(385f,225f)),orange,3f)
-                    label("Battery",85f,95f,red); label("Resistor",240f,135f); label("Bulb",365f,235f,orange)
-                    label("+",105f,175f,Color.Black); label("−",135f,220f,Color.Black)
-                }
-            }
-            selectedId = assets.lastOrNull()?.id
-            showScienceDialog = false
-        }) { Text("Insert Diagram") } },
+        confirmButton = { TextButton(onClick = { performScriptScience() }) { Text("Insert Diagram") } },
         dismissButton = { TextButton(onClick = { showScienceDialog = false }) { Text("Cancel") } }
     )
 
@@ -1440,35 +1522,7 @@ private fun DigitalClassroomBoard(teacherPoint: String = "Full body", teacherExp
         },
         confirmButton = { TextButton(
             enabled = graphSlopeDraft.toFloatOrNull() != null && graphInterceptDraft.toFloatOrNull() != null,
-            onClick = {
-                val m = graphSlopeDraft.toFloatOrNull() ?: 1f
-                val c = graphInterceptDraft.toFloatOrNull() ?: 0f
-                snapshotInk()
-                snapshot()
-                val left = 55f; val right = 455f; val top = 65f; val bottom = 365f
-                fun px(x: Float) = left + (x + 10f) / 20f * (right - left)
-                fun py(y: Float) = bottom - (y + 10f) / 20f * (bottom - top)
-                val gridColor = Color(0xFFB0BEC5)
-                for (tick in -10..10) {
-                    val x = px(tick.toFloat())
-                    val y = py(tick.toFloat())
-                    strokes.add(BoardStroke(listOf(Offset(x, top), Offset(x, bottom)), gridColor.copy(alpha = 0.45f), 1f, pageNumber))
-                    strokes.add(BoardStroke(listOf(Offset(left, y), Offset(right, y)), gridColor.copy(alpha = 0.45f), 1f, pageNumber))
-                }
-                strokes.add(BoardStroke(listOf(Offset(left, py(0f)), Offset(right, py(0f))), Color.DarkGray, 3f, pageNumber))
-                strokes.add(BoardStroke(listOf(Offset(px(0f), top), Offset(px(0f), bottom)), Color.DarkGray, 3f, pageNumber))
-                val graphPoints = (0..200).map { index ->
-                    val x = -10f + index / 10f
-                    Offset(px(x), py((m * x + c).coerceIn(-10f, 10f)))
-                }
-                strokes.add(BoardStroke(graphPoints, Color(0xFFD32F2F), 5f, pageNumber))
-                val label = "y = " + m + "x + (" + c + ")"
-                assets.add(BoardAsset(java.util.UUID.randomUUID().toString(), Uri.EMPTY, BoardAssetKind.TEXT,
-                    x = 65f, y = 22f, caption = label, pageNumber = pageNumber, textSizeSp = 18f,
-                    textColorArgb = android.graphics.Color.BLACK, textBackgroundArgb = android.graphics.Color.TRANSPARENT))
-                selectedId = assets.last().id
-                showGraphDialog = false
-            }
+            onClick = { performScriptGraph() }
         ) { Text("Plot on Board") } },
         dismissButton = { TextButton(onClick = { showGraphDialog = false }) { Text("Cancel") } }
     )
@@ -1487,30 +1541,7 @@ private fun DigitalClassroomBoard(teacherPoint: String = "Full body", teacherExp
                 Text("चुना हुआ diagram current board page पर बनेगा।", style = MaterialTheme.typography.bodySmall)
             }
         },
-        confirmButton = { TextButton(onClick = {
-            snapshotInk()
-            snapshot()
-            val blue = Color(0xFF1565C0)
-            val a = Offset(110f, 300f); val b = Offset(390f, 300f); val c = Offset(250f, 75f)
-            val paths: List<List<Offset>> = when (geometryChoice) {
-                "Triangle (ABC)" -> listOf(listOf(a,b,c,a))
-                "Right angle (90°)" -> listOf(listOf(Offset(120f,310f),Offset(120f,100f),Offset(360f,100f)), listOf(Offset(120f,270f),Offset(160f,270f),Offset(160f,310f)))
-                "Parallel lines" -> listOf(listOf(Offset(90f,150f),Offset(420f,150f)), listOf(Offset(90f,280f),Offset(420f,280f)), listOf(Offset(180f,100f),Offset(240f,330f)))
-                "Angle (∠ABC)" -> listOf(listOf(Offset(130f,300f),Offset(250f,300f),Offset(370f,110f)), (0..24).map { n -> val t=n/24f; val angle=t * (-Math.PI/3.0); Offset(250f+55f*kotlin.math.cos(angle).toFloat(),300f+55f*kotlin.math.sin(angle).toFloat()) })
-                else -> listOf((0..72).map { n -> val angle=n*2.0*Math.PI/72.0; Offset(250f+115f*kotlin.math.cos(angle).toFloat(),190f+115f*kotlin.math.sin(angle).toFloat()) }, listOf(Offset(250f,190f),Offset(365f,190f)))
-            }
-            paths.forEach { points -> if (points.size > 1) strokes.add(BoardStroke(points, blue, 4f, pageNumber)) }
-            val labels = when (geometryChoice) {
-                "Triangle (ABC)" -> listOf("A" to Offset(90f,300f), "B" to Offset(395f,300f), "C" to Offset(250f,45f))
-                "Right angle (90°)" -> listOf("90°" to Offset(165f,275f))
-                "Parallel lines" -> listOf("l" to Offset(70f,140f), "m" to Offset(70f,270f))
-                "Angle (∠ABC)" -> listOf("B" to Offset(235f,315f), "A" to Offset(115f,305f), "C" to Offset(375f,90f))
-                else -> listOf("O" to Offset(260f,195f), "r" to Offset(305f,165f))
-            }
-            labels.forEach { (label, pos) -> assets.add(BoardAsset(java.util.UUID.randomUUID().toString(), Uri.EMPTY, BoardAssetKind.TEXT, x=pos.x, y=pos.y, caption=label, pageNumber=pageNumber, textSizeSp=20f, textColorArgb=blue.toArgb(), textBackgroundArgb=android.graphics.Color.TRANSPARENT)) }
-            selectedId = assets.lastOrNull()?.id
-            showGeometryDialog = false
-        }) { Text("Insert Diagram") } },
+        confirmButton = { TextButton(onClick = { performScriptGeometry() }) { Text("Insert Diagram") } },
         dismissButton = { TextButton(onClick = { showGeometryDialog = false }) { Text("Cancel") } }
     )
 
@@ -1537,18 +1568,7 @@ private fun DigitalClassroomBoard(teacherPoint: String = "Full body", teacherExp
                 Text("Formula board पर editable text item की तरह जुड़ेगा।", style = MaterialTheme.typography.bodySmall)
             }
         },
-        confirmButton = { TextButton(onClick = {
-            if (formulaDraft.isNotBlank()) {
-                snapshot()
-                val item = BoardAsset(java.util.UUID.randomUUID().toString(), Uri.EMPTY, BoardAssetKind.TEXT,
-                    x = 40f, y = 40f, caption = formulaDraft, pageNumber = pageNumber,
-                    textSizeSp = 28f, textColorArgb = android.graphics.Color.BLACK,
-                    textBackgroundArgb = android.graphics.Color.TRANSPARENT)
-                assets.add(item)
-                selectedId = item.id
-            }
-            showFormulaDialog = false
-        }) { Text("Insert on Board") } },
+        confirmButton = { TextButton(onClick = { performScriptFormula() }) { Text("Insert on Board") } },
         dismissButton = { TextButton(onClick = { showFormulaDialog = false }) { Text("Cancel") } }
     )
 
