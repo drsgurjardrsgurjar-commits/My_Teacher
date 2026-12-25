@@ -1944,6 +1944,39 @@ private fun TeacherStudio() {
         require(parsed.second.isNotEmpty()) { "events खाली हैं" }
         require(parsed.second.all { it.timeSeconds >= 0L }) { "time negative नहीं हो सकता" }
         require(parsed.second.zipWithNext().all { (a, b) -> b.timeSeconds >= a.timeSeconds }) { "events का time क्रम से बढ़ना चाहिए; JSON का क्रम ही playback क्रम रहेगा" }
+        val allowedExpressions = setOf(
+            "neutral", "normal", "serious", "focused", "thinking", "smile", "smiling",
+            "happy", "laugh", "laughing", "sad", "cry", "crying", "pain", "hurt",
+            "angry", "anger", "confused", "confusion", "surprised", "surprise", "fear",
+            "afraid", "disgusted", "disgust", "contempt", "smirk", "flirty", "scream",
+            "shout", "tired", "bored", "shy", "explaining", "motivating"
+        )
+        val allowedGestures = setOf(
+            "", "welcome", "open_palms", "explain_open", "point_right", "point",
+            "point_image", "point_at_board", "count", "counting", "nod", "head_nod",
+            "thumbs_up", "agree", "write", "writing", "write_on_board", "talk",
+            "explain", "talk_with_hands", "point_one_hand", "listen", "question_pause",
+            "listen_answer", "walk_and_talk", "natural_motion", "walk", "walking",
+            "walk_to_board", "turn", "turn_back", "turn_to_board", "sit", "sitting",
+            "stand", "standing", "idle"
+        )
+        val allowedVoices = setOf("", "hindi", "hi", "hi-in", "english", "en", "en-us", "en-gb", "hinglish", "hi-en", "natural")
+        val allowedDeliveries = setOf("natural", "question", "questioning", "serious", "motivational", "motivation", "storytelling", "story", "emotional", "emotional_delivery")
+        parsed.second.forEachIndexed { index, event ->
+            val n = index + 1
+            require(event.expression.trim().lowercase(Locale.ROOT) in allowedExpressions) {
+                "Event $n: unsupported expression '${event.expression}'"
+            }
+            require(event.gesture.trim().lowercase(Locale.ROOT) in allowedGestures) {
+                "Event $n: unsupported gesture '${event.gesture}'"
+            }
+            require(event.voice.trim().lowercase(Locale.ROOT) in allowedVoices) {
+                "Event $n: unsupported voice '${event.voice}'"
+            }
+            require(event.delivery.trim().lowercase(Locale.ROOT) in allowedDeliveries) {
+                "Event $n: unsupported voice delivery '${event.delivery}'"
+            }
+        }
         lessonName = parsed.first
         scriptEvents = parsed.second
         scriptStatus = "${parsed.first}: ${parsed.second.size} events validated"
