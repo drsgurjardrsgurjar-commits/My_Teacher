@@ -598,6 +598,8 @@ private fun DigitalClassroomBoard(teacherPoint: String = "Full body", teacherExp
     var pageNumber by remember { mutableIntStateOf(0) }
     val assets = boards[boardIndex]
     val pageAssets = assets.filter { it.pageNumber == pageNumber }
+    val thumbnailPageCount = maxOf(pageNumber + 1, (assets.maxOfOrNull { it.pageNumber } ?: -1) + 1, (strokes.maxOfOrNull { it.pageNumber } ?: -1) + 1)
+
     val pdfBitmaps = remember { mutableStateMapOf<String, List<Bitmap>>() }
     var selectedId by remember { mutableStateOf<String?>(null) }
     var scriptTargetId by remember { mutableStateOf<String?>(null) }
@@ -1322,10 +1324,36 @@ LaunchedEffect(scriptEventKey, scriptEvent) {
             }
             }
         }
-        Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).onGloballyPositioned { coordinates ->
-            val bounds = coordinates.boundsInWindow()
-            onBoardBoundsChanged(android.graphics.Rect(bounds.left.toInt(), bounds.top.toInt(), bounds.right.toInt(), bounds.bottom.toInt()))
-        }) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (!fullScreen) {
+                LazyColumn(
+                    modifier = Modifier.width(76.dp).heightIn(max = 240.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    items(thumbnailPageCount) { pageIndex ->
+                        val isActivePage = pageNumber == pageIndex
+                        val pageItemCount = assets.count { it.pageNumber == pageIndex }
+                        val pageInkCount = strokes.count { it.pageNumber == pageIndex }
+                        Column(
+                            Modifier.fillMaxWidth().clip(RoundedCornerShape(7.dp))
+                                .background(if (isActivePage) Color(0xFF164B78) else Color(0xFF303943))
+                                .border(if (isActivePage) 2.dp else 1.dp, if (isActivePage) Color(0xFF42B6FF) else Color(0xFF66717D), RoundedCornerShape(7.dp))
+                                .clickable { pageNumber = pageIndex; selectedId = null }
+                                .padding(4.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).background(Color(0xFFFDFDFD)), contentAlignment = Alignment.Center) {
+                                Text(if (pageItemCount == 0 && pageInkCount == 0) "—" else "▤", color = Color.DarkGray, fontSize = 14.sp)
+                            }
+                            Text("Page ${pageIndex + 1}", color = Color.White, fontSize = 10.sp, maxLines = 1)
+                        }
+                    }
+                }
+            }
+            Box(Modifier.weight(1f).aspectRatio(16f / 9f).onGloballyPositioned { coordinates ->
+                val bounds = coordinates.boundsInWindow()
+                onBoardBoundsChanged(android.graphics.Rect(bounds.left.toInt(), bounds.top.toInt(), bounds.right.toInt(), bounds.bottom.toInt()))
+            }) {
             Box(Modifier.fillMaxSize().background(Color(0xFFFDFDFD))
                 .pointerInput(drawTool) {
                     detectTransformGestures { _, pan, zoom, _ ->
@@ -1451,6 +1479,7 @@ LaunchedEffect(scriptEventKey, scriptEvent) {
                 teacherAction = teacherAction,
                 teacherTalking = teacherTalking
             )
+            }
         }
         if (!fullScreen) {
             Text("Page " + (pageNumber + 1) + " • Items: " + pageAssets.size + " • Board " + (boardIndex + 1), color = Color.White)
