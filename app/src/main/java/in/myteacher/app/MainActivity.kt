@@ -1513,19 +1513,13 @@ LaunchedEffect(scriptEventKey, scriptEvent) {
                 }
             }
             }
-            Box(Modifier.fillMaxSize()) {
-            AnimatedVisibility(
+            TeacherOverlay(
                 visible = teacherVisible,
-                modifier = Modifier.align(Alignment.BottomStart).fillMaxWidth(0.46f).fillMaxHeight(0.98f),
-                enter = fadeIn(animationSpec = tween(520)) + scaleIn(initialScale = 0.72f, animationSpec = tween(620)),
-                exit = fadeOut(animationSpec = tween(260)) + scaleOut(targetScale = 0.72f, animationSpec = tween(260))
-            ) {
-                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
-                    Box(Modifier.fillMaxSize(0.92f).background(Brush.radialGradient(colors = listOf(Color(0xAA38BDF8), Color(0x553B82F6), Color.Transparent))))
-                    TeacherModelPreview(teacherPoint, teacherExpression, teacherAction, teacherTalking, Modifier.fillMaxWidth(0.92f).fillMaxHeight(0.98f))
-                }
-            }
-            }
+                teacherPoint = teacherPoint,
+                teacherExpression = teacherExpression,
+                teacherAction = teacherAction,
+                teacherTalking = teacherTalking
+            )
         }
         if (!fullScreen) {
             Text("Page " + (pageNumber + 1) + " • Items: " + pageAssets.size + " • Board " + (boardIndex + 1), color = Color.White)
@@ -1764,6 +1758,36 @@ LaunchedEffect(scriptEventKey, scriptEvent) {
         }) { Text("Save") } },
         dismissButton = { TextButton(onClick={showTextDialog=false}) { Text("Cancel") } }
     )
+}
+
+@Composable
+private fun TeacherOverlay(
+    visible: Boolean,
+    teacherPoint: String,
+    teacherExpression: String,
+    teacherAction: String?,
+    teacherTalking: Boolean
+) {
+    // Isolated composable keeps AnimatedVisibility out of the surrounding ColumnScope.
+    Box(Modifier.fillMaxSize()) {
+        AnimatedVisibility(
+            visible = visible,
+            modifier = Modifier.align(Alignment.BottomStart).fillMaxWidth(0.46f).fillMaxHeight(0.98f),
+            enter = fadeIn(animationSpec = tween(520)) + scaleIn(initialScale = 0.72f, animationSpec = tween(620)),
+            exit = fadeOut(animationSpec = tween(260)) + scaleOut(targetScale = 0.72f, animationSpec = tween(260))
+        ) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
+                Box(Modifier.fillMaxSize(0.92f).background(Brush.radialGradient(colors = listOf(Color(0xAA38BDF8), Color(0x553B82F6), Color.Transparent))))
+                TeacherModelPreview(
+                    teacherPoint,
+                    teacherExpression,
+                    teacherAction,
+                    teacherTalking,
+                    Modifier.fillMaxWidth(0.92f).fillMaxHeight(0.98f)
+                )
+            }
+        }
+    }
 }
 
 @Composable
