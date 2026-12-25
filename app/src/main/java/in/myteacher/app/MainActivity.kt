@@ -1991,6 +1991,19 @@ private fun TeacherStudio() {
             require(event.voice.trim().lowercase(Locale.ROOT) in allowedVoices) {
                 "Event $n: unsupported voice '${event.voice}'"
             }
+            if (event.voiceName.isNotBlank()) {
+                val requestedLocale = when (event.voice.trim().lowercase(Locale.ROOT)) {
+                    "english", "en", "en-us", "en-gb" -> "en"
+                    else -> "hi"
+                }
+                val exactVoice = tts.voices.orEmpty().firstOrNull { it.name == event.voiceName }
+                require(exactVoice != null) {
+                    "Event $n: voice_name '${event.voiceName}' इस फोन के TTS engine में उपलब्ध नहीं है"
+                }
+                require(exactVoice.locale.language == requestedLocale) {
+                    "Event $n: voice_name '${event.voiceName}' चुनी गई भाषा '${event.voice}' से मेल नहीं खाता"
+                }
+            }
             require(event.delivery.trim().lowercase(Locale.ROOT) in allowedDeliveries) {
                 "Event $n: unsupported voice delivery '${event.delivery}'"
             }
