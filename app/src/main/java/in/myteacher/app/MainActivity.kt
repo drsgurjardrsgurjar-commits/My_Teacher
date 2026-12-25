@@ -255,6 +255,8 @@ private data class LessonScriptEvent(
     val voice: String = "",
     val voiceSpeed: Float = 1.0f,
     val voicePitch: Float = 1.0f,
+    val voiceVolume: Float = 1.0f,
+    val pauseBeforeMs: Long = 0L,
     val value: String = "",
     val value2: String = "",
     val boardIndex: Int = -1,
@@ -286,6 +288,8 @@ private fun parseLessonScript(source: String): Pair<String, List<LessonScriptEve
             voice = item.optString("voice", ""),
             voiceSpeed = item.optDouble("voice_speed", 1.0).toFloat().coerceIn(0.5f, 2.0f),
             voicePitch = item.optDouble("voice_pitch", 1.0).toFloat().coerceIn(0.5f, 2.0f),
+            voiceVolume = item.optDouble("voice_volume", 1.0).toFloat().coerceIn(0.0f, 1.0f),
+            pauseBeforeMs = item.optLong("pause_before_ms", 0L).coerceIn(0L, 10_000L),
             value = item.optString("value", ""),
             value2 = item.optString("value2", ""),
             boardIndex = item.optInt("board_index", -1),
@@ -1981,11 +1985,12 @@ private fun TeacherStudio() {
                     else -> "Full body"
                 }
                 if (event.dialogue.isNotBlank()) {
+                    if (event.pauseBeforeMs > 0L) delay(event.pauseBeforeMs)
                     tts.setSpeechRate(event.voiceSpeed)
                     tts.setPitch(event.voicePitch)
                     val language = when (event.voice.trim().lowercase(Locale.ROOT)) {
                         "english", "en", "en-us", "en-gb" -> tts.setLanguage(Locale.US)
-                        "hindi", "hi", "hi-in", "", "natural" -> tts.setLanguage(Locale("hi", "IN"))
+                        "hindi", "hi", "hi-in", "hinglish", "hi-en", "", "natural" -> tts.setLanguage(Locale("hi", "IN"))
                         else -> tts.setLanguage(Locale("hi", "IN"))
                     }
                     if (language == TextToSpeech.LANG_MISSING_DATA || language == TextToSpeech.LANG_NOT_SUPPORTED) {
@@ -1993,7 +1998,10 @@ private fun TeacherStudio() {
                     }
                     val completion = CompletableDeferred<Unit>()
                     speechCompletion = completion
-                    val speakResult = tts.speak(event.dialogue, TextToSpeech.QUEUE_FLUSH, null, "lesson_event_${index}")
+                    val speechParams = Bundle().apply {
+                        putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, event.voiceVolume)
+                    }
+                    val speakResult = tts.speak(event.dialogue, TextToSpeech.QUEUE_FLUSH, speechParams, "lesson_event_${index}")
                     if (speakResult == TextToSpeech.ERROR) completion.complete(Unit)
                     val speechWaitLimit = (event.dialogue.length.toLong() * 500L + 120_000L).coerceIn(120_000L, 600_000L)
                     val speechFinished = withTimeoutOrNull(speechWaitLimit) { completion.await(); true } ?: false
