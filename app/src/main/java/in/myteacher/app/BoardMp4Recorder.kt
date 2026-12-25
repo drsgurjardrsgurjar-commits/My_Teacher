@@ -129,10 +129,14 @@ internal class BoardMp4Recorder(
         if (endOfStream) encoder.signalEndOfInputStream()
         val info = MediaCodec.BufferInfo()
         var keepDraining = true
-        while (keepDraining) {
+        var reachedEndOfStream = false
+        val drainDeadline = System.currentTimeMillis() + 5_000L
+        while (keepDraining && !reachedEndOfStream) {
             val index = encoder.dequeueOutputBuffer(info, if (endOfStream) 10_000L else 0L)
             when {
-                index == MediaCodec.INFO_TRY_AGAIN_LATER -> keepDraining = false
+                index == MediaCodec.INFO_TRY_AGAIN_LATER -> {
+                    keepDraining = endOfStream && System.currentTimeMillis() < drainDeadline
+                }
                 index == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED -> {
                     if (muxerStarted) error("Encoder output format changed twice")
                     videoTrack = muxer!!.addTrack(encoder.outputFormat)
@@ -146,9 +150,9 @@ internal class BoardMp4Recorder(
                         buffer.limit(info.offset + info.size)
                         muxer!!.writeSampleData(videoTrack, buffer, info)
                     }
-                    val eos = (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0
+                    reachedEndOfStream = (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0
                     encoder.releaseOutputBuffer(index, false)
-                    if (eos) keepDraining = false
+                    if (reachedEndOfStream) keepDraining = false
                 }
             }
         }
