@@ -1799,7 +1799,7 @@ private fun TeacherOverlay(
     Box(Modifier.fillMaxSize()) {
         AnimatedVisibility(
             visible = visible,
-            modifier = Modifier.align(Alignment.BottomStart).fillMaxWidth(0.46f).fillMaxHeight(0.98f),
+            modifier = Modifier.align(Alignment.BottomStart).fillMaxWidth(0.44f).fillMaxHeight(0.80f),
             enter = fadeIn(animationSpec = tween(520)) + scaleIn(initialScale = 0.72f, animationSpec = tween(620)),
             exit = fadeOut(animationSpec = tween(260)) + scaleOut(targetScale = 0.72f, animationSpec = tween(260))
         ) {
