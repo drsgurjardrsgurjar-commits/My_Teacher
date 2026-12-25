@@ -1352,10 +1352,29 @@ LaunchedEffect(scriptEventKey, scriptEvent) {
                                 .padding(4.dp),
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
-                            Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).background(Color(0xFFFDFDFD)), contentAlignment = Alignment.Center) {
-                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                    Text("P ${pageIndex + 1}", color = Color.DarkGray, fontSize = 11.sp)
-                                    Text("${pageItemCount} media • ${pageInkCount} ink", color = Color.Gray, fontSize = 6.sp)
+                            Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(3.dp)).background(Color(0xFFFDFDFD))) {
+                                Canvas(Modifier.fillMaxSize()) {
+                                    strokes.filter { it.pageNumber == pageIndex }.forEach { stroke ->
+                                        if (stroke.points.size > 1) {
+                                            val path = Path().apply {
+                                                moveTo(stroke.points.first().x * size.width / 500f, stroke.points.first().y * size.height / 400f)
+                                                stroke.points.drop(1).forEach { lineTo(it.x * size.width / 500f, it.y * size.height / 400f) }
+                                            }
+                                            drawPath(path, stroke.color, style = Stroke(width = (stroke.width * size.width / 500f).coerceAtLeast(.5f)))
+                                        }
+                                    }
+                                }
+                                assets.filter { it.pageNumber == pageIndex }.take(5).forEach { item ->
+                                    val miniModifier = Modifier.offset(x = (item.x * 0.12f).dp, y = (item.y * 0.12f).dp)
+                                        .size(width = 24.dp, height = 15.dp)
+                                    when (item.kind) {
+                                        BoardAssetKind.IMAGE, BoardAssetKind.PDF_PAGE -> BoardAssetView(item, pdfBitmaps, miniModifier)
+                                        BoardAssetKind.TEXT -> Text(item.caption.take(22), modifier = miniModifier, color = Color(item.textColorArgb), fontSize = 4.sp, maxLines = 2)
+                                        BoardAssetKind.VIDEO -> Box(miniModifier.background(Color.DarkGray), contentAlignment = Alignment.Center) { Text("▶", color = Color.White, fontSize = 7.sp) }
+                                    }
+                                }
+                                if (pageItemCount == 0 && pageInkCount == 0) {
+                                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text("Blank", color = Color.LightGray, fontSize = 7.sp) }
                                 }
                             }
                             Text("Page ${pageIndex + 1}", color = Color.White, fontSize = 10.sp, maxLines = 1)
