@@ -2041,7 +2041,7 @@ private fun TeacherStudio() {
                                 capture.start()
                             }
                         },
-                        enabled = !isRecordingBoard && !isPlaying
+                        enabled = !isRecordingBoard
                     ) { Text("Record Board Video") }
                     OutlinedButton(onClick = { boardRecorder?.stop() }, enabled = isRecordingBoard) { Text("Stop Recording") }
                     OutlinedButton(onClick = { currentEvent = -1; selectedExpression = "Neutral"; selectedBodyLanguage = null; selectedPoint = "Full body"; tts.stop(); isTeacherSpeaking = false }) { Text("Reset") }
