@@ -257,6 +257,8 @@ private data class LessonScriptEvent(
     val voicePitch: Float = 1.0f,
     val voiceVolume: Float = 1.0f,
     val pauseBeforeMs: Long = 0L,
+    val delivery: String = "natural",
+    val voiceName: String = "",
     val value: String = "",
     val value2: String = "",
     val boardIndex: Int = -1,
@@ -290,6 +292,8 @@ private fun parseLessonScript(source: String): Pair<String, List<LessonScriptEve
             voicePitch = item.optDouble("voice_pitch", 1.0).toFloat().coerceIn(0.5f, 2.0f),
             voiceVolume = item.optDouble("voice_volume", 1.0).toFloat().coerceIn(0.0f, 1.0f),
             pauseBeforeMs = item.optLong("pause_before_ms", 0L).coerceIn(0L, 10_000L),
+            delivery = item.optString("delivery", "natural"),
+            voiceName = item.optString("voice_name", ""),
             value = item.optString("value", ""),
             value2 = item.optString("value2", ""),
             boardIndex = item.optInt("board_index", -1),
@@ -1986,16 +1990,40 @@ private fun TeacherStudio() {
                 }
                 if (event.dialogue.isNotBlank()) {
                     if (event.pauseBeforeMs > 0L) delay(event.pauseBeforeMs)
-                    tts.setSpeechRate(event.voiceSpeed)
-                    tts.setPitch(event.voicePitch)
+                    val delivery = event.delivery.trim().lowercase(Locale.ROOT)
+                    val deliveryRate = when (delivery) {
+                        "question", "questioning" -> 0.96f
+                        "serious" -> 0.92f
+                        "motivational", "motivation" -> 1.04f
+                        "storytelling", "story" -> 0.90f
+                        "emotional", "emotional_delivery" -> 0.94f
+                        else -> 1.0f
+                    }
+                    val deliveryPitch = when (delivery) {
+                        "question", "questioning" -> 1.06f
+                        "serious" -> 0.94f
+                        "motivational", "motivation" -> 1.05f
+                        "storytelling", "story" -> 0.97f
+                        "emotional", "emotional_delivery" -> 1.02f
+                        else -> 1.0f
+                    }
+                    tts.setSpeechRate((event.voiceSpeed * deliveryRate).coerceIn(0.5f, 2.0f))
+                    tts.setPitch((event.voicePitch * deliveryPitch).coerceIn(0.5f, 2.0f))
                     val language = when (event.voice.trim().lowercase(Locale.ROOT)) {
                         "english", "en", "en-us", "en-gb" -> tts.setLanguage(Locale.US)
                         "hindi", "hi", "hi-in", "hinglish", "hi-en", "", "natural" -> tts.setLanguage(Locale("hi", "IN"))
                         else -> tts.setLanguage(Locale("hi", "IN"))
                     }
-                    if (language == TextToSpeech.LANG_MISSING_DATA || language == TextToSpeech.LANG_NOT_SUPPORTED) {
+                    val selectedLocale = if (language == TextToSpeech.LANG_MISSING_DATA || language == TextToSpeech.LANG_NOT_SUPPORTED) {
                         tts.setLanguage(Locale.getDefault())
-                    }
+                        Locale.getDefault()
+                    } else if (event.voice.trim().lowercase(Locale.ROOT) in listOf("english", "en", "en-us", "en-gb")) Locale.US else Locale("hi", "IN")
+                    val installedVoices = tts.voices.orEmpty().filter { it.locale.language == selectedLocale.language }
+                    val requestedVoice = installedVoices.firstOrNull { it.name == event.voiceName }
+                    val preferredVoice = requestedVoice ?: installedVoices
+                        .filter { !it.isNetworkConnectionRequired }
+                        .maxByOrNull { it.quality }
+                    if (preferredVoice != null) tts.voice = preferredVoice
                     val completion = CompletableDeferred<Unit>()
                     speechCompletion = completion
                     val speechParams = Bundle().apply {
