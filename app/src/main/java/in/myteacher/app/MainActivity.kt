@@ -24,6 +24,8 @@ import androidx.compose.material3.OutlinedButton
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.util.Locale
+import android.speech.tts.TextToSpeech
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -192,6 +194,75 @@ private fun animationForPoint(point: String): String = when (point) {
     "Turning" -> "Turn left 90°"
     "Sitting" -> "Sit idle (chair)"
     else -> "Idle"
+}
+
+
+private data class LessonScriptEvent(
+    val timeSeconds: Long,
+    val dialogue: String,
+    val expression: String = "neutral",
+    val gesture: String = "",
+    val gaze: String = "camera",
+    val camera: String = "wide",
+    val boardAction: String = "",
+    val boardText: String = "",
+    val target: String = "",
+    val colour: String = "",
+    val media: String = "",
+    val pageNumber: Int = 0,
+    val boardLayout: String = ""
+)
+
+private fun parseLessonScript(source: String): Pair<String, List<LessonScriptEvent>> {
+    val root = JSONObject(source)
+    val lesson = root.optString("lesson", "Untitled lesson")
+    val array = root.optJSONArray("events") ?: JSONArray()
+    val events = (0 until array.length()).map { index ->
+        val item = array.getJSONObject(index)
+        LessonScriptEvent(
+            timeSeconds = item.optLong("time", 0L).coerceAtLeast(0L),
+            dialogue = item.optString("dialogue", ""),
+            expression = item.optString("expression", "neutral"),
+            gesture = item.optString("gesture", ""),
+            gaze = item.optString("gaze", "camera"),
+            camera = item.optString("camera", "wide"),
+            boardAction = item.optString("board_action", ""),
+            boardText = item.optString("board_text", ""),
+            target = item.optString("target", ""),
+            colour = item.optString("colour", ""),
+            media = item.optString("media", ""),
+            pageNumber = item.optInt("page_number", 0),
+            boardLayout = item.optString("board_layout", "")
+        )
+    }.sortedBy { it.timeSeconds }
+    return lesson to events
+}
+
+private fun scriptExpression(value: String): String = when (value.lowercase(Locale.ROOT)) {
+    "smile", "smiling" -> "Smiling"
+    "focused", "serious" -> "Serious"
+    "happy" -> "Happy"
+    "laugh", "laughing" -> "Laugh"
+    "sad" -> "Sad"
+    "crying" -> "Crying"
+    "angry" -> "Angry"
+    "confused" -> "Confused"
+    "surprised" -> "Surprised"
+    "fear" -> "Fear"
+    "disgusted" -> "Disgusted"
+    "thinking" -> "Thinking"
+    else -> "Neutral"
+}
+
+private fun scriptGesture(value: String): String? = when (value.lowercase(Locale.ROOT)) {
+    "welcome", "open_palms" -> "हथेली खोलकर समझाना"
+    "point_right", "point", "point_image" -> "फोटो के हिस्से की तरफ इशारा"
+    "count" -> "हाथ से गिनती करना"
+    "nod" -> "सिर हिलाना"
+    "thumbs_up" -> "सहमति दिखाना"
+    "write", "writing" -> "बोर्ड पर लिखने का अभिनय"
+    "talk", "explain" -> "दोनों हाथों से समझाना"
+    else -> null
 }
 
 class MainActivity : ComponentActivity() {
@@ -1405,32 +1476,166 @@ private fun DigitalClassroomBoard(teacherPoint: String = "Full body", teacherExp
 
 @Composable
 private fun TeacherStudio() {
+    val context = LocalContext.current
     var selectedPoint by remember { mutableStateOf("Full body") }
     var selectedExpression by remember { mutableStateOf("Neutral") }
     var selectedBodyLanguage by remember { mutableStateOf<String?>(null) }
+    var scriptJson by remember { mutableStateOf("""{
+  "lesson": "भारत का संविधान",
+  "events": [
+    {"time":0,"dialogue":"नमस्कार विद्यार्थियों।","expression":"smile","gesture":"welcome","gaze":"camera"},
+    {"time":15,"dialogue":"अब इस चित्र को ध्यान से देखिए।","expression":"focused","gesture":"point_right","gaze":"board","media":"page_12.png","page_number":12,"board_layout":"left"}
+  ]
+}""") }
+    var lessonName by remember { mutableStateOf("Untitled lesson") }
+    var scriptEvents by remember { mutableStateOf<List<LessonScriptEvent>>(emptyList()) }
+    var scriptStatus by remember { mutableStateOf("JSON Script import या Validate करें।") }
+    var isPlaying by remember { mutableStateOf(false) }
+    var currentEvent by remember { mutableIntStateOf(-1) }
+    var playbackJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+    val scope = rememberCoroutineScope()
+    val tts = remember {
+        TextToSpeech(context) { status ->
+            if (status == TextToSpeech.SUCCESS) {
+                // Hindi is selected only when the installed Android TTS engine supports it.
+            }
+        }
+    }
+    DisposableEffect(tts) { onDispose { tts.stop(); tts.shutdown() } }
+    val importScript = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            runCatching {
+                context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
+                    ?: error("File पढ़ी नहीं जा सकी")
+            }.onSuccess { scriptJson = it; scriptStatus = "JSON लोड हुआ। Validate करें।" }
+                .onFailure { scriptStatus = "Import error: ${it.message}" }
+        }
+    }
+    val exportScript = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        if (uri != null) runCatching {
+            context.contentResolver.openOutputStream(uri)?.bufferedWriter()?.use { it.write(scriptJson) }
+                ?: error("File save नहीं हो सकी")
+            scriptStatus = "JSON file export हो गई।"
+        }.onFailure { scriptStatus = "Export error: ${it.message}" }
+    }
+    fun stopScript() {
+        playbackJob?.cancel()
+        playbackJob = null
+        isPlaying = false
+        tts.stop()
+    }
+    fun validateScript(): Boolean = runCatching {
+        val parsed = parseLessonScript(scriptJson)
+        require(parsed.second.isNotEmpty()) { "events खाली हैं" }
+        require(parsed.second.all { it.timeSeconds >= 0L }) { "time negative नहीं हो सकता" }
+        lessonName = parsed.first
+        scriptEvents = parsed.second
+        scriptStatus = "${parsed.first}: ${parsed.second.size} events validated"
+        true
+    }.getOrElse {
+        scriptEvents = emptyList()
+        scriptStatus = "JSON error: ${it.message}"
+        false
+    }
+    fun playScript() {
+        if (scriptEvents.isEmpty() && !validateScript()) return
+        stopScript()
+        isPlaying = true
+        playbackJob = scope.launch {
+            var previousTime = 0L
+            scriptEvents.forEachIndexed { index, event ->
+                if (!isActive) return@launch
+                val waitSeconds = (event.timeSeconds - previousTime).coerceAtLeast(0L)
+                if (waitSeconds > 0L) delay(waitSeconds * 1000L)
+                if (!isActive) return@launch
+                currentEvent = index
+                selectedExpression = scriptExpression(event.expression)
+                selectedBodyLanguage = scriptGesture(event.gesture)
+                selectedPoint = when (event.gesture.lowercase(Locale.ROOT)) {
+                    "walk", "walk_to_board" -> "Walking"
+                    "turn", "turn_back" -> "Turning"
+                    "write", "writing" -> "Hand gestures"
+                    else -> "Full body"
+                }
+                if (event.dialogue.isNotBlank()) {
+                    val language = tts.setLanguage(Locale("hi", "IN"))
+                    if (language == TextToSpeech.LANG_MISSING_DATA || language == TextToSpeech.LANG_NOT_SUPPORTED) {
+                        tts.setLanguage(Locale.getDefault())
+                    }
+                    tts.speak(event.dialogue, TextToSpeech.QUEUE_FLUSH, null, "lesson_event_${index}")
+                }
+                previousTime = event.timeSeconds
+            }
+            isPlaying = false
+            scriptStatus = "Script playback events पूरे हुए।"
+        }
+    }
     Surface(Modifier.fillMaxSize(), color = Color(0xFF20252B)) {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text("MY TEACHER — CLASSROOM", color = Color.White, style = MaterialTheme.typography.titleLarge)
             Text("Portrait app • 16:9 classroom scene • Fixed camera", color = Color.LightGray)
             DigitalClassroomBoard(selectedPoint, selectedExpression, selectedBodyLanguage)
+            Column(Modifier.fillMaxWidth().background(Color(0xFFE8F0FE), RoundedCornerShape(12.dp)).padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("AUTOMATIC LESSON SCRIPT", style = MaterialTheme.typography.titleMedium)
+                Text("JSON events • कोई fixed duration cap नहीं • event timeline")
+                OutlinedTextField(
+                    value = scriptJson,
+                    onValueChange = { scriptJson = it; scriptStatus = "Script में बदलाव है — Validate करें।" },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("Lesson JSON") },
+                    minLines = 8,
+                    maxLines = 18
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    OutlinedButton(onClick = { importScript.launch(arrayOf("application/json", "text/*")) }) { Text("Import JSON") }
+                    OutlinedButton(onClick = { exportScript.launch("lesson-script.json") }) { Text("Export JSON") }
+                    Button(onClick = { validateScript() }) { Text("Validate") }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Button(onClick = { playScript() }, enabled = !isPlaying) { Text("Play Script") }
+                    OutlinedButton(onClick = { stopScript() }, enabled = isPlaying) { Text("Stop") }
+                    OutlinedButton(onClick = { currentEvent = -1; selectedExpression = "Neutral"; selectedBodyLanguage = null; selectedPoint = "Full body"; tts.stop() }) { Text("Reset") }
+                }
+                Text(scriptStatus, style = MaterialTheme.typography.bodySmall)
+                if (scriptEvents.isNotEmpty()) {
+                    Text("Timeline: ${scriptEvents.size} events • ${scriptEvents.last().timeSeconds}s तक")
+                    scriptEvents.forEachIndexed { index, event ->
+                        Row(
+                            Modifier.fillMaxWidth()
+                                .background(if (currentEvent == index) Color(0xFFD5E5FF) else Color.White, RoundedCornerShape(8.dp))
+                                .padding(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text("${event.timeSeconds}s", style = MaterialTheme.typography.labelLarge, modifier = Modifier.width(58.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(event.dialogue.ifBlank { "(No dialogue)" })
+                                Text("Expression: ${event.expression} • Gesture: ${event.gesture}", style = MaterialTheme.typography.bodySmall)
+                                if (event.boardAction.isNotBlank() || event.boardText.isNotBlank()) {
+                                    Text("Board: ${event.boardAction} ${event.boardText}", style = MaterialTheme.typography.bodySmall)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
             Column(Modifier.fillMaxWidth().background(Color(0xFFF3F4F6), RoundedCornerShape(12.dp)).padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("3D TEACHER — 21 POINT SYSTEM", style = MaterialTheme.typography.titleMedium)
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     items(characterPoints) { point ->
-                        FilterChip(selected = selectedPoint == point, onClick = { selectedPoint = point; selectedBodyLanguage = null }, label = { Text(point) })
+                        FilterChip(selected = selectedPoint == point, onClick = { stopScript(); selectedPoint = point; selectedBodyLanguage = null }, label = { Text(point) })
                     }
                 }
                 Text("HUMAN BODY LANGUAGE", style = MaterialTheme.typography.labelLarge)
                 bodyLanguageActions.forEach { action ->
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        RadioButton(selected = selectedBodyLanguage == action, onClick = { selectedBodyLanguage = action })
+                        RadioButton(selected = selectedBodyLanguage == action, onClick = { stopScript(); selectedBodyLanguage = action })
                         Text(action, Modifier.padding(start = 8.dp))
                     }
                 }
                 Text("FACE EXPRESSIONS", style = MaterialTheme.typography.labelLarge)
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     items(faceExpressions) { expression ->
-                        FilterChip(selected = selectedExpression == expression, onClick = { selectedExpression = expression }, label = { Text(expression) })
+                        FilterChip(selected = selectedExpression == expression, onClick = { stopScript(); selectedExpression = expression }, label = { Text(expression) })
                     }
                 }
             }
