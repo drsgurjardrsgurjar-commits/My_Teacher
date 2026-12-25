@@ -1512,7 +1512,6 @@ LaunchedEffect(scriptEventKey, scriptEvent) {
                     drawPath(path, stroke.color, style = Stroke(width = stroke.width))
                 }
             }
-            }
             AnimatedVisibility(
                 visible = teacherVisible,
                 modifier = Modifier.align(Alignment.BottomStart).fillMaxWidth(0.46f).fillMaxHeight(0.98f),
