@@ -1,6 +1,7 @@
 package `in`.myteacher.app
 
 import android.net.Uri
+import android.media.AudioAttributes
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.pdf.PdfRenderer
@@ -1831,6 +1832,14 @@ private fun TeacherStudio() {
         }
     }
     DisposableEffect(tts) {
+        // Route lesson speech as media playback so Android's user-consented
+        // playback-capture pipeline can include the teacher voice in recordings.
+        tts.setAudioAttributes(
+            AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_MEDIA)
+                .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                .build()
+        )
         tts.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
             override fun onStart(utteranceId: String?) {
                 Handler(Looper.getMainLooper()).post { isTeacherSpeaking = true }
