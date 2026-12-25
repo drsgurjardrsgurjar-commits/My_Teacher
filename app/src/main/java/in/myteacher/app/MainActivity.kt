@@ -1311,23 +1311,11 @@ LaunchedEffect(scriptEventKey, scriptEvent) {
         }
     }
     Column(modifier.fillMaxWidth().wrapContentHeight().background(Color(0xFF20252B)).padding(8.dp)) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-            Text("DIGITAL CLASSROOM BOARD", color = Color.White, style = MaterialTheme.typography.titleMedium)
-            Row {
-                TextButton(onClick = { fullScreen = !fullScreen }) { Text(if (fullScreen) "Exit full" else "Fullscreen") }
-                TextButton(onClick = { boards.add(mutableStateListOf()); boardIndex = boards.lastIndex; selectedId = null }) { Text("+ Board") }
-            }
-        }
         if (!fullScreen) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 TextButton(onClick = { pageNumber = (pageNumber - 1).coerceAtLeast(0); selectedId = null }, enabled = pageNumber > 0) { Text("Previous Page") }
                 Text("Page " + (pageNumber + 1), color = Color.White)
                 TextButton(onClick = { pageNumber++; selectedId = null }) { Text("Next Page") }
-            }
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                itemsIndexed(boards) { index, _ ->
-                    FilterChip(selected = boardIndex == index, onClick = { boardIndex = index; selectedId = null }, label = { Text("Board ${index + 1}") })
-                }
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Button(onClick = { importMedia.launch(arrayOf("image/*", "video/*", "application/pdf")) }, modifier = Modifier.weight(1f)) { Text("Photo / PDF / Video Import") }
