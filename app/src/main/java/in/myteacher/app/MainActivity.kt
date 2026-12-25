@@ -247,7 +247,7 @@ private data class LessonScriptEvent(
     val target: String = "",
     val colour: String = "",
     val media: String = "",
-    val pageNumber: Int = 0,
+    val pageNumber: Int? = null,
     val boardLayout: String = "",
     val mediaUri: String = "",
     val voice: String = "",
@@ -277,7 +277,7 @@ private fun parseLessonScript(source: String): Pair<String, List<LessonScriptEve
             target = item.optString("target", ""),
             colour = item.optString("colour", ""),
             media = item.optString("media", ""),
-            pageNumber = item.optInt("page_number", 0),
+            pageNumber = if (item.has("page_number")) item.optInt("page_number", 0).coerceAtLeast(0) else null,
             boardLayout = item.optString("board_layout", ""),
             mediaUri = item.optString("media_uri", ""),
             voice = item.optString("voice", ""),
@@ -596,9 +596,10 @@ private fun DigitalClassroomBoard(teacherPoint: String = "Full body", teacherExp
     val boards = remember { mutableStateListOf(mutableStateListOf<BoardAsset>()) }
     var boardIndex by remember { mutableIntStateOf(0) }
     var pageNumber by remember { mutableIntStateOf(0) }
+    var pageCount by remember { mutableIntStateOf(1) }
     val assets = boards[boardIndex]
     val pageAssets = assets.filter { it.pageNumber == pageNumber }
-    val thumbnailPageCount = maxOf(pageNumber + 1, (assets.maxOfOrNull { it.pageNumber } ?: -1) + 1, (strokes.maxOfOrNull { it.pageNumber } ?: -1) + 1)
+    val thumbnailPageCount = maxOf(pageCount, pageNumber + 1, (assets.maxOfOrNull { it.pageNumber } ?: -1) + 1, (strokes.maxOfOrNull { it.pageNumber } ?: -1) + 1)
 
     val pdfBitmaps = remember { mutableStateMapOf<String, List<Bitmap>>() }
     var selectedId by remember { mutableStateOf<String?>(null) }
@@ -1021,6 +1022,7 @@ private fun DigitalClassroomBoard(teacherPoint: String = "Full body", teacherExp
 LaunchedEffect(scriptEventKey, scriptEvent) {
         val event = scriptEvent ?: return@LaunchedEffect
         if (scriptEventKey == 0) return@LaunchedEffect
+        if (event.pageNumber != null) { pageNumber = event.pageNumber.coerceAtLeast(0); pageCount = maxOf(pageCount, pageNumber + 1) }
         val action = event.boardAction.lowercase(Locale.ROOT)
         val inkColor = when (event.colour.lowercase(Locale.ROOT)) {
             "red" -> Color.Red
@@ -1035,7 +1037,7 @@ LaunchedEffect(scriptEventKey, scriptEvent) {
             selectedId = null
             selectedIds.clear()
         }
-        if (event.pageNumber > 0) pageNumber = event.pageNumber
+        if (event.pageNumber != null) pageNumber = event.pageNumber.coerceAtLeast(0)
         scriptTargetId = null
         val targetQuery = event.target.trim()
         val targetAsset = if (targetQuery.isBlank()) null else assets.firstOrNull { asset ->
@@ -1106,10 +1108,10 @@ LaunchedEffect(scriptEventKey, scriptEvent) {
                     textColorArgb = runCatching { android.graphics.Color.parseColor(if (value.startsWith("#")) value else value) }.getOrDefault(textColorArgb)
                 }
             }
-            "new_board" -> { boards.add(mutableStateListOf()); boardIndex = boards.lastIndex; pageNumber = 0; selectedId = null }
+            "new_board" -> { boards.add(mutableStateListOf()); boardIndex = boards.lastIndex; pageNumber = 0; pageCount = 1; selectedId = null }
             "fullscreen", "enter_fullscreen" -> fullScreen = true
             "exit_fullscreen" -> fullScreen = false
-            "next_page" -> { pageNumber++; selectedId = null }
+            "next_page" -> { pageNumber++; pageCount = maxOf(pageCount, pageNumber + 1); selectedId = null }
             "previous_page", "prev_page" -> { pageNumber = (pageNumber - 1).coerceAtLeast(0); selectedId = null }
             "insert_page", "new_page" -> {
                 snapshot(); snapshotInk()
@@ -1119,7 +1121,7 @@ LaunchedEffect(scriptEventKey, scriptEvent) {
                 strokes.indices.filter { strokes[it].pageNumber >= pageNumber + 1 }.forEach { idx ->
                     strokes[idx] = strokes[idx].copy(pageNumber = strokes[idx].pageNumber + 1)
                 }
-                pageNumber++; selectedId = null
+                pageNumber++; pageCount = maxOf(pageCount, pageNumber + 1); selectedId = null
             }
             "clear_ink" -> { snapshotInk(); strokes.removeAll { it.pageNumber == pageNumber }; activePoints = emptyList() }
             "undo_ink" -> undoInk()
@@ -1330,6 +1332,14 @@ LaunchedEffect(scriptEventKey, scriptEvent) {
                     modifier = Modifier.width(76.dp).heightIn(max = 240.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
+                    item {
+                        TextButton(onClick = {
+                            snapshot(); snapshotInk()
+                            assets.indices.filter { assets[it].pageNumber >= pageNumber }.forEach { i -> assets[i] = assets[i].copy(pageNumber = assets[i].pageNumber + 1) }
+                            strokes.indices.filter { strokes[it].pageNumber >= pageNumber }.forEach { i -> strokes[i] = strokes[i].copy(pageNumber = strokes[i].pageNumber + 1) }
+                            pageNumber++; pageCount = maxOf(pageCount + 1, pageNumber + 1); selectedId = null
+                        }, modifier = Modifier.fillMaxWidth()) { Text("+ Page", color = Color.White, fontSize = 11.sp) }
+                    }
                     items(thumbnailPageCount) { pageIndex ->
                         val isActivePage = pageNumber == pageIndex
                         val pageItemCount = assets.count { it.pageNumber == pageIndex }
@@ -1343,9 +1353,26 @@ LaunchedEffect(scriptEventKey, scriptEvent) {
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
                             Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).background(Color(0xFFFDFDFD)), contentAlignment = Alignment.Center) {
-                                Text(if (pageItemCount == 0 && pageInkCount == 0) "—" else "▤", color = Color.DarkGray, fontSize = 14.sp)
+                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                    Text("P ${pageIndex + 1}", color = Color.DarkGray, fontSize = 11.sp)
+                                    Text("${pageItemCount} media • ${pageInkCount} ink", color = Color.Gray, fontSize = 6.sp)
+                                }
                             }
                             Text("Page ${pageIndex + 1}", color = Color.White, fontSize = 10.sp, maxLines = 1)
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                                TextButton(enabled = pageIndex > 0, onClick = {
+                                    val swap = pageIndex - 1
+                                    assets.indices.forEach { i -> if (assets[i].pageNumber == pageIndex) assets[i] = assets[i].copy(pageNumber = swap) else if (assets[i].pageNumber == swap) assets[i] = assets[i].copy(pageNumber = pageIndex) }
+                                    strokes.indices.forEach { i -> if (strokes[i].pageNumber == pageIndex) strokes[i] = strokes[i].copy(pageNumber = swap) else if (strokes[i].pageNumber == swap) strokes[i] = strokes[i].copy(pageNumber = pageIndex) }
+                                    if (pageNumber == pageIndex) pageNumber = swap else if (pageNumber == swap) pageNumber = pageIndex
+                                }) { Text("↑", color = Color.White, fontSize = 10.sp) }
+                                TextButton(enabled = pageIndex < thumbnailPageCount - 1, onClick = {
+                                    val swap = pageIndex + 1
+                                    assets.indices.forEach { i -> if (assets[i].pageNumber == pageIndex) assets[i] = assets[i].copy(pageNumber = swap) else if (assets[i].pageNumber == swap) assets[i] = assets[i].copy(pageNumber = pageIndex) }
+                                    strokes.indices.forEach { i -> if (strokes[i].pageNumber == pageIndex) strokes[i] = strokes[i].copy(pageNumber = swap) else if (strokes[i].pageNumber == swap) strokes[i] = strokes[i].copy(pageNumber = pageIndex) }
+                                    if (pageNumber == pageIndex) pageNumber = swap else if (pageNumber == swap) pageNumber = pageIndex
+                                }) { Text("↓", color = Color.White, fontSize = 10.sp) }
+                            }
                         }
                     }
                 }
