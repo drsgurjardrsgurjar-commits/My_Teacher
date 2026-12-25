@@ -99,6 +99,7 @@ import io.github.sceneview.node.ModelNode
 import io.github.sceneview.math.Rotation
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.collect
@@ -1040,7 +1041,6 @@ LaunchedEffect(scriptEventKey, scriptEvent) {
             selectedId = null
             selectedIds.clear()
         }
-        if (event.pageNumber != null) pageNumber = event.pageNumber.coerceAtLeast(0)
         scriptTargetId = null
         val targetQuery = event.target.trim()
         val targetAsset = if (targetQuery.isBlank()) null else assets.firstOrNull { asset ->
@@ -1980,7 +1980,12 @@ private fun TeacherStudio() {
                     speechCompletion = completion
                     val speakResult = tts.speak(event.dialogue, TextToSpeech.QUEUE_FLUSH, null, "lesson_event_${index}")
                     if (speakResult == TextToSpeech.ERROR) completion.complete(Unit)
-                    completion.await()
+                    val speechWaitLimit = (event.dialogue.length.toLong() * 500L + 120_000L).coerceIn(120_000L, 600_000L)
+                    val speechFinished = withTimeoutOrNull(speechWaitLimit) { completion.await(); true } ?: false
+                    if (!speechFinished) {
+                        completion.complete(Unit)
+                        scriptStatus = "TTS response timeout at event ${index + 1}; script आगे जारी है।"
+                    }
                     if (speechCompletion === completion) speechCompletion = null
                 }
             }
