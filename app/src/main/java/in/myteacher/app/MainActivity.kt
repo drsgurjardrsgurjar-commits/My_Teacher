@@ -248,6 +248,7 @@ private data class LessonScriptEvent(
     val colour: String = "",
     val media: String = "",
     val pageNumber: Int? = null,
+    val pageCount: Int? = null,
     val boardLayout: String = "",
     val mediaUri: String = "",
     val voice: String = "",
@@ -278,6 +279,7 @@ private fun parseLessonScript(source: String): Pair<String, List<LessonScriptEve
             colour = item.optString("colour", ""),
             media = item.optString("media", ""),
             pageNumber = if (item.has("page_number")) item.optInt("page_number", 0).coerceAtLeast(0) else null,
+            pageCount = if (item.has("page_count")) item.optInt("page_count", 1).coerceAtLeast(1) else null,
             boardLayout = item.optString("board_layout", ""),
             mediaUri = item.optString("media_uri", ""),
             voice = item.optString("voice", ""),
@@ -1022,6 +1024,7 @@ private fun DigitalClassroomBoard(teacherPoint: String = "Full body", teacherExp
 LaunchedEffect(scriptEventKey, scriptEvent) {
         val event = scriptEvent ?: return@LaunchedEffect
         if (scriptEventKey == 0) return@LaunchedEffect
+        if (event.pageCount != null) pageCount = maxOf(pageCount, event.pageCount.coerceIn(1, 500))
         if (event.pageNumber != null) { pageNumber = event.pageNumber.coerceAtLeast(0); pageCount = maxOf(pageCount, pageNumber + 1) }
         val action = event.boardAction.lowercase(Locale.ROOT)
         val inkColor = when (event.colour.lowercase(Locale.ROOT)) {
@@ -1935,16 +1938,15 @@ private fun TeacherStudio() {
         isPlaying = true
         isPaused = false
         playbackJob = scope.launch {
-            var previousTime = 0L
+            val playbackStartedAt = android.os.SystemClock.elapsedRealtime()
             scriptEvents.forEachIndexed { index, event ->
                 if (!isActive) return@launch
-                val waitMillis = (event.timeSeconds - previousTime).coerceAtLeast(0L) * 1000L
-                var waited = 0L
-                while (waited < waitMillis && isActive) {
+                val targetElapsed = event.timeSeconds.coerceAtMost(86_400L * 7L) * 1000L
+                while (isActive) {
                     if (isPaused) { delay(100L); continue }
-                    val step = minOf(100L, waitMillis - waited)
-                    delay(step)
-                    waited += step
+                    val remaining = targetElapsed - (android.os.SystemClock.elapsedRealtime() - playbackStartedAt)
+                    if (remaining <= 0L) break
+                    delay(minOf(100L, remaining))
                 }
                 while (isPaused && isActive) delay(100L)
                 if (!isActive) return@launch
@@ -1983,7 +1985,6 @@ private fun TeacherStudio() {
                     completion.await()
                     if (speechCompletion === completion) speechCompletion = null
                 }
-                previousTime = event.timeSeconds
             }
             isPlaying = false
             scriptStatus = "Script playback events पूरे हुए।"
