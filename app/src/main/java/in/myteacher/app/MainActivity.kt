@@ -291,7 +291,7 @@ private fun parseLessonScript(source: String): Pair<String, List<LessonScriptEve
             boardIndex = item.optInt("board_index", -1),
             teacher = item.optString("teacher", if (item.has("teacher_visible")) { if (item.optBoolean("teacher_visible")) "on" else "off" } else "")
         )
-    }.sortedBy { it.timeSeconds }
+    }
     return lesson to events
 }
 
@@ -1568,6 +1568,7 @@ LaunchedEffect(scriptEventKey, scriptEvent) {
                 }
             }
         }
+    }
     if (showTimelineDialog) AlertDialog(
         onDismissRequest = { showTimelineDialog = false },
         title = { Text("Indian History Timeline") },
@@ -1922,6 +1923,7 @@ private fun TeacherStudio() {
         val parsed = parseLessonScript(scriptJson)
         require(parsed.second.isNotEmpty()) { "events खाली हैं" }
         require(parsed.second.all { it.timeSeconds >= 0L }) { "time negative नहीं हो सकता" }
+        require(parsed.second.zipWithNext().all { (a, b) -> b.timeSeconds >= a.timeSeconds }) { "events का time क्रम से बढ़ना चाहिए; JSON का क्रम ही playback क्रम रहेगा" }
         lessonName = parsed.first
         scriptEvents = parsed.second
         scriptStatus = "${parsed.first}: ${parsed.second.size} events validated"
