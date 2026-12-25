@@ -64,6 +64,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.IntOffset
@@ -561,7 +563,7 @@ private fun BoardAssetView(asset: BoardAsset, pdfBitmaps: Map<String, List<Bitma
 }
 
 @Composable
-private fun DigitalClassroomBoard(teacherPoint: String = "Full body", teacherExpression: String = "Neutral", teacherAction: String? = null, scriptEvent: LessonScriptEvent? = null, scriptEventKey: Int = 0, teacherTalking: Boolean = false, teacherVisible: Boolean = true, modifier: Modifier = Modifier) {
+private fun DigitalClassroomBoard(teacherPoint: String = "Full body", teacherExpression: String = "Neutral", teacherAction: String? = null, scriptEvent: LessonScriptEvent? = null, scriptEventKey: Int = 0, teacherTalking: Boolean = false, teacherVisible: Boolean = true, modifier: Modifier = Modifier, onBoardBoundsChanged: (android.graphics.Rect) -> Unit = {}) {
     val context = LocalContext.current
     val boards = remember { mutableStateListOf(mutableStateListOf<BoardAsset>()) }
     var boardIndex by remember { mutableIntStateOf(0) }
@@ -1394,7 +1396,10 @@ LaunchedEffect(scriptEventKey, scriptEvent) {
                 OutlinedButton(onClick = { snapshot(); assets.clear(); selectedId = null }) { Text("Reset") }
             }
         }
-        Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f)) {
+        Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).onGloballyPositioned { coordinates ->
+            val bounds = coordinates.boundsInWindow()
+            onBoardBoundsChanged(android.graphics.Rect(bounds.left.toInt(), bounds.top.toInt(), bounds.right.toInt(), bounds.bottom.toInt()))
+        }) {
             Box(Modifier.fillMaxSize().background(Color(0xFFFDFDFD))
                 .pointerInput(drawTool) {
                     detectTransformGestures { _, pan, zoom, _ ->
@@ -1793,6 +1798,7 @@ private fun TeacherOverlay(
 @Composable
 private fun TeacherStudio() {
     val context = LocalContext.current
+    var boardCaptureBounds by remember { mutableStateOf<android.graphics.Rect?>(null) }
     var selectedPoint by remember { mutableStateOf("Full body") }
     var selectedExpression by remember { mutableStateOf("Neutral") }
     var teacherVisible by remember { mutableStateOf(true) }
@@ -1938,7 +1944,7 @@ private fun TeacherStudio() {
                     Switch(checked = teacherVisible, onCheckedChange = { teacherVisible = it })
                 }
             }
-            DigitalClassroomBoard(selectedPoint, selectedExpression, selectedBodyLanguage, activeScriptEvent, scriptEventKey, isTeacherSpeaking, teacherVisible = teacherVisible)
+            DigitalClassroomBoard(selectedPoint, selectedExpression, selectedBodyLanguage, activeScriptEvent, scriptEventKey, isTeacherSpeaking, teacherVisible = teacherVisible, onBoardBoundsChanged = { boardCaptureBounds = it })
             Column(Modifier.fillMaxWidth().background(Color(0xFFE8F0FE), RoundedCornerShape(12.dp)).padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("AUTOMATIC LESSON SCRIPT", style = MaterialTheme.typography.titleMedium)
                 Text("JSON events • कोई fixed duration cap नहीं • event timeline")
