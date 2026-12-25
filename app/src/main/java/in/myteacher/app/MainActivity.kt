@@ -1904,7 +1904,7 @@ private fun TeacherStudio() {
     var activeScriptEvent by remember { mutableStateOf<LessonScriptEvent?>(null) }
     var scriptEventKey by remember { mutableIntStateOf(0) }
     var playbackJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
-    var speechCompletion by remember { mutableStateOf<CompletableDeferred<Unit>?>(null) }
+    var speechCompletion by remember { mutableStateOf<CompletableDeferred<String?>?>(null) }
     val scope = rememberCoroutineScope()
     val tts = remember {
         TextToSpeech(context) { status ->
@@ -1929,20 +1929,20 @@ private fun TeacherStudio() {
             override fun onDone(utteranceId: String?) {
                 Handler(Looper.getMainLooper()).post {
                     isTeacherSpeaking = false
-                    speechCompletion?.complete(Unit)
+                    speechCompletion?.complete(null)
                 }
             }
             override fun onStop(utteranceId: String?, interrupted: Boolean) {
                 Handler(Looper.getMainLooper()).post {
                     isTeacherSpeaking = false
-                    speechCompletion?.complete(Unit)
+                    speechCompletion?.complete("TTS playback was stopped before the utterance completed")
                 }
             }
             @Deprecated("Deprecated in Java")
             override fun onError(utteranceId: String?) {
                 Handler(Looper.getMainLooper()).post {
                     isTeacherSpeaking = false
-                    speechCompletion?.complete(Unit)
+                    speechCompletion?.complete("Android TTS engine failed while speaking")
                 }
             }
         })
@@ -2178,20 +2178,30 @@ private fun TeacherStudio() {
                         .filter { !it.isNetworkConnectionRequired }
                         .maxByOrNull { it.quality }
                     if (preferredVoice != null) tts.voice = preferredVoice
-                    val completion = CompletableDeferred<Unit>()
+                    val completion = CompletableDeferred<String?>()
                     speechCompletion = completion
                     val speechParams = Bundle().apply {
                         putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, event.voiceVolume)
                     }
                     val speakResult = tts.speak(event.dialogue, TextToSpeech.QUEUE_FLUSH, speechParams, "lesson_event_${index}")
-                    if (speakResult == TextToSpeech.ERROR) completion.complete(Unit)
+                    if (speakResult == TextToSpeech.ERROR) completion.complete("Android TTS rejected event ${index + 1}")
                     val speechWaitLimit = (event.dialogue.length.toLong() * 500L + 120_000L).coerceIn(120_000L, 600_000L)
-                    val speechFinished = withTimeoutOrNull(speechWaitLimit) { completion.await(); true } ?: false
-                    if (!speechFinished) {
-                        completion.complete(Unit)
-                        scriptStatus = "TTS response timeout at event ${index + 1}; script आगे जारी है।"
-                    }
+                    val speechResult = withTimeoutOrNull(speechWaitLimit) { completion.await() }
                     if (speechCompletion === completion) speechCompletion = null
+                    if (speechResult == null) {
+                        tts.stop()
+                        isTeacherSpeaking = false
+                        isPlaying = false
+                        scriptStatus = "Event ${index + 1}: TTS timeout; script रोक दी गई—अगले dialogue पर चुपचाप नहीं जाएगी।"
+                        return@launch
+                    }
+                    if (speechResult.isNotBlank()) {
+                        tts.stop()
+                        isTeacherSpeaking = false
+                        isPlaying = false
+                        scriptStatus = "Event ${index + 1}: $speechResult; script रोक दी गई।"
+                        return@launch
+                    }
                 }
             }
             isPlaying = false
