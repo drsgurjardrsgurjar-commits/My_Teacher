@@ -1801,6 +1801,9 @@ private fun TeacherOverlay(
 private fun TeacherStudio() {
     val context = LocalContext.current
     var boardCaptureBounds by remember { mutableStateOf<android.graphics.Rect?>(null) }
+    var boardRecorder by remember { mutableStateOf<BoardMp4Recorder?>(null) }
+    var isRecordingBoard by remember { mutableStateOf(false) }
+    var recordingStatus by remember { mutableStateOf("Board recording तैयार नहीं है।") }
     var selectedPoint by remember { mutableStateOf("Full body") }
     var selectedExpression by remember { mutableStateOf("Neutral") }
     var teacherVisible by remember { mutableStateOf(true) }
@@ -2004,9 +2007,31 @@ private fun TeacherStudio() {
                         }
                     }, enabled = isPlaying) { Text(if (isPaused) "Resume" else "Pause") }
                     OutlinedButton(onClick = { stopScript() }, enabled = isPlaying) { Text("Stop") }
+                    Button(
+                        onClick = {
+                            val bounds = boardCaptureBounds
+                            val activity = context as? ComponentActivity
+                            if (bounds == null || bounds.width() < 2 || bounds.height() < 2 || activity == null) {
+                                recordingStatus = "Board frame अभी उपलब्ध नहीं है।"
+                            } else {
+                                recordingStatus = "Board-only video recording शुरू हो रही है…"
+                                val capture = BoardMp4Recorder(context, activity.window, android.graphics.Rect(bounds), { uri, error ->
+                                    isRecordingBoard = false
+                                    boardRecorder = null
+                                    recordingStatus = if (uri != null) "Video Movies/My Teacher में सेव हुआ: $uri" else "Recording error: $error"
+                                })
+                                boardRecorder = capture
+                                isRecordingBoard = true
+                                capture.start()
+                            }
+                        },
+                        enabled = !isRecordingBoard && !isPlaying
+                    ) { Text("Record Board Video") }
+                    OutlinedButton(onClick = { boardRecorder?.stop() }, enabled = isRecordingBoard) { Text("Stop Recording") }
                     OutlinedButton(onClick = { currentEvent = -1; selectedExpression = "Neutral"; selectedBodyLanguage = null; selectedPoint = "Full body"; tts.stop(); isTeacherSpeaking = false }) { Text("Reset") }
                 }
                 Text(scriptStatus, style = MaterialTheme.typography.bodySmall)
+                Text(recordingStatus, style = MaterialTheme.typography.bodySmall)
                 if (scriptEvents.isNotEmpty()) {
                     Text("Timeline: ${scriptEvents.size} events • ${scriptEvents.last().timeSeconds}s तक")
                     scriptEvents.forEachIndexed { index, event ->
