@@ -601,7 +601,6 @@ private fun DigitalClassroomBoard(teacherPoint: String = "Full body", teacherExp
     var pageCount by remember { mutableIntStateOf(1) }
     val assets = boards[boardIndex]
     val pageAssets = assets.filter { it.pageNumber == pageNumber }
-    val thumbnailPageCount = maxOf(pageCount, pageNumber + 1, (assets.maxOfOrNull { it.pageNumber } ?: -1) + 1, (strokes.maxOfOrNull { it.pageNumber } ?: -1) + 1)
 
     val pdfBitmaps = remember { mutableStateMapOf<String, List<Bitmap>>() }
     var selectedId by remember { mutableStateOf<String?>(null) }
@@ -640,6 +639,7 @@ private fun DigitalClassroomBoard(teacherPoint: String = "Full body", teacherExp
     var inkWidth by remember { mutableFloatStateOf(4f) }
     var inkAlpha by remember { mutableFloatStateOf(1f) }
     val strokes = remember { mutableStateListOf<BoardStroke>() }
+    val thumbnailPageCount = maxOf(pageCount, pageNumber + 1, (assets.maxOfOrNull { it.pageNumber } ?: -1) + 1, (strokes.maxOfOrNull { it.pageNumber } ?: -1) + 1)
     val inkUndo = remember { mutableStateListOf<List<BoardStroke>>() }
     val inkRedo = remember { mutableStateListOf<List<BoardStroke>>() }
     fun snapshotInk() { inkUndo.add(strokes.toList()); if (inkUndo.size > 40) inkUndo.removeAt(0); inkRedo.clear() }
@@ -1328,7 +1328,6 @@ LaunchedEffect(scriptEventKey, scriptEvent) {
                 Button(onClick = { importMedia.launch(arrayOf("image/*", "video/*", "application/pdf")) }, modifier = Modifier.weight(1f)) { Text("Photo / PDF / Video Import") }
             }
             }
-        }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
             if (!fullScreen) {
                 LazyColumn(
