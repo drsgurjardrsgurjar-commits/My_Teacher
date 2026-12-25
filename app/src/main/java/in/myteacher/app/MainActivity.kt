@@ -262,7 +262,9 @@ private data class LessonScriptEvent(
     val value: String = "",
     val value2: String = "",
     val boardIndex: Int = -1,
-    val teacher: String = ""
+    val teacher: String = "",
+    val strokePoints: List<Offset> = emptyList(),
+    val strokeDurationMs: Long = 1200L
 )
 
 private fun parseLessonScript(source: String): Pair<String, List<LessonScriptEvent>> {
@@ -297,7 +299,17 @@ private fun parseLessonScript(source: String): Pair<String, List<LessonScriptEve
             value = item.optString("value", ""),
             value2 = item.optString("value2", ""),
             boardIndex = item.optInt("board_index", -1),
-            teacher = item.optString("teacher", if (item.has("teacher_visible")) { if (item.optBoolean("teacher_visible")) "on" else "off" } else "")
+            teacher = item.optString("teacher", if (item.has("teacher_visible")) { if (item.optBoolean("teacher_visible")) "on" else "off" } else ""),
+            strokePoints = item.optJSONArray("stroke_points")?.let { points ->
+                (0 until points.length()).mapNotNull { pointIndex ->
+                    val pair = points.optJSONArray(pointIndex) ?: return@mapNotNull null
+                    if (pair.length() < 2) return@mapNotNull null
+                    val x = pair.optDouble(0, Double.NaN).toFloat()
+                    val y = pair.optDouble(1, Double.NaN).toFloat()
+                    if (x.isFinite() && y.isFinite()) Offset(x.coerceIn(0f, 500f), y.coerceIn(0f, 400f)) else null
+                }
+            } ?: emptyList(),
+            strokeDurationMs = item.optLong("stroke_duration_ms", 1200L).coerceIn(100L, 120_000L)
         )
     }
     return lesson to events
@@ -1196,6 +1208,23 @@ LaunchedEffect(scriptEventKey, scriptEvent) {
             }
             "rotate_target", "rotate_asset" -> targetAsset?.let { target -> updateAsset(target.id) { it.copy(rotation = it.rotation + 90f) } }
             "resize_target", "resize_asset" -> targetAsset?.let { target -> updateAsset(target.id) { it.copy(scale = (it.scale * 1.15f).coerceAtMost(3f)) } }
+            "stroke", "draw_path" -> {
+                snapshotInk()
+                val strokeColor = runCatching { Color(android.graphics.Color.parseColor(event.colour.ifBlank { "#D32F2F" })) }.getOrElse { inkColor }
+                val fullPath = event.strokePoints
+                val drawn = mutableListOf<Offset>()
+                val started = android.os.SystemClock.elapsedRealtime()
+                fullPath.forEachIndexed { pointIndex, point ->
+                    drawn.add(point)
+                    val targetElapsed = (event.strokeDurationMs * (pointIndex + 1) / fullPath.size)
+                    val wait = targetElapsed - (android.os.SystemClock.elapsedRealtime() - started)
+                    if (wait > 0L) delay(wait)
+                    val liveStroke = BoardStroke(drawn.toList(), strokeColor, event.value.toFloatOrNull()?.coerceIn(1f, 18f) ?: 4f, pageNumber)
+                    val previous = strokes.lastOrNull()
+                    if (previous != null && previous.pageNumber == pageNumber && previous.color == strokeColor && previous.points == drawn.dropLast(1)) strokes[strokes.lastIndex] = liveStroke
+                    else strokes.add(liveStroke)
+                }
+            }
             "write", "write_text", "text", "type" -> if (event.boardText.isNotBlank()) {
                 snapshot()
                 val x = if (event.boardLayout.equals("right", true)) 250f else 35f
@@ -1977,7 +2006,7 @@ private fun TeacherStudio() {
             "layer_up", "layer_down", "move_target", "set_scale", "set_rotation", "set_caption", "crop_reset",
             "multi_select_on", "multi_select_off", "group_target", "ungroup_target", "undo_asset", "redo_asset",
             "delete_page", "duplicate_target", "duplicate_asset", "rotate_target", "rotate_asset", "resize_target",
-            "resize_asset", "write", "write_text", "text", "type", "circle", "highlight", "underline", "erase", "clear"
+            "resize_asset", "write", "write_text", "text", "type", "circle", "highlight", "underline", "erase", "clear", "stroke", "draw_path"
         )
         val allowedCameras = setOf("wide")
         parsed.second.forEachIndexed { index, event ->
@@ -2015,6 +2044,9 @@ private fun TeacherStudio() {
             }
             require(event.boardAction.trim().lowercase(Locale.ROOT) in allowedBoardActions) {
                 "Event $n: unsupported board_action '${event.boardAction}'"
+            }
+            if (event.boardAction.trim().lowercase(Locale.ROOT) in setOf("stroke", "draw_path")) {
+                require(event.strokePoints.size >= 2) { "Event $n: stroke_points में कम-से-कम 2 [x,y] points जरूरी हैं" }
             }
             require(event.camera.trim().lowercase(Locale.ROOT) in allowedCameras) {
                 "Event $n: camera control is not implemented; only fixed wide framing is supported"
