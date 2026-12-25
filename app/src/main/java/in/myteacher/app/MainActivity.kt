@@ -210,7 +210,9 @@ private data class LessonScriptEvent(
     val colour: String = "",
     val media: String = "",
     val pageNumber: Int = 0,
-    val boardLayout: String = ""
+    val boardLayout: String = "",
+    val mediaUri: String = "",
+    val voice: String = ""
 )
 
 private fun parseLessonScript(source: String): Pair<String, List<LessonScriptEvent>> {
@@ -232,7 +234,9 @@ private fun parseLessonScript(source: String): Pair<String, List<LessonScriptEve
             colour = item.optString("colour", ""),
             media = item.optString("media", ""),
             pageNumber = item.optInt("page_number", 0),
-            boardLayout = item.optString("board_layout", "")
+            boardLayout = item.optString("board_layout", ""),
+            mediaUri = item.optString("media_uri", ""),
+            voice = item.optString("voice", "")
         )
     }.sortedBy { it.timeSeconds }
     return lesson to events
@@ -507,7 +511,7 @@ private fun BoardAssetView(asset: BoardAsset, pdfBitmaps: Map<String, List<Bitma
 }
 
 @Composable
-private fun DigitalClassroomBoard(teacherPoint: String = "Full body", teacherExpression: String = "Neutral", teacherAction: String? = null, modifier: Modifier = Modifier) {
+private fun DigitalClassroomBoard(teacherPoint: String = "Full body", teacherExpression: String = "Neutral", teacherAction: String? = null, scriptEvent: LessonScriptEvent? = null, scriptEventKey: Int = 0, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val boards = remember { mutableStateListOf(mutableStateListOf<BoardAsset>()) }
     var boardIndex by remember { mutableIntStateOf(0) }
@@ -587,6 +591,68 @@ private fun DigitalClassroomBoard(teacherPoint: String = "Full body", teacherExp
             }
         } else assets.add(BoardAsset(java.util.UUID.randomUUID().toString(), uri, kind, caption = kind.name, pageNumber = pageNumber))
         selectedId = assets.lastOrNull()?.id
+    }
+
+
+    LaunchedEffect(scriptEventKey, scriptEvent) {
+        val event = scriptEvent ?: return@LaunchedEffect
+        if (scriptEventKey == 0) return@LaunchedEffect
+        val action = event.boardAction.lowercase(Locale.ROOT)
+        val inkColor = when (event.colour.lowercase(Locale.ROOT)) {
+            "red" -> Color.Red
+            "blue" -> Color.Blue
+            "green" -> Color(0xFF2E7D32)
+            "yellow" -> Color.Yellow
+            else -> Color(0xFFD32F2F)
+        }
+        if (event.pageNumber > 0) pageNumber = event.pageNumber
+        when (action) {
+            "write", "text", "type" -> if (event.boardText.isNotBlank()) {
+                snapshot()
+                val x = if (event.boardLayout.equals("right", true)) 250f else 35f
+                assets.add(BoardAsset(java.util.UUID.randomUUID().toString(), Uri.EMPTY, BoardAssetKind.TEXT,
+                    x=x, y=45f, caption=event.boardText, pageNumber=pageNumber,
+                    textSizeSp=24f, textColorArgb=android.graphics.Color.BLACK,
+                    textBackgroundArgb=android.graphics.Color.TRANSPARENT))
+                selectedId = assets.last().id
+            }
+            "circle", "highlight" -> {
+                snapshotInk()
+                val cx = if (event.boardLayout.equals("right", true)) 330f else 190f
+                val cy = 180f
+                val radius = 75f
+                val points = (0..80).map { n ->
+                    val angle = n * 2.0 * Math.PI / 80.0
+                    Offset(cx + radius * kotlin.math.cos(angle).toFloat(), cy + radius * kotlin.math.sin(angle).toFloat())
+                }
+                strokes.add(BoardStroke(points, inkColor, 5f, pageNumber))
+            }
+            "underline" -> {
+                snapshotInk()
+                strokes.add(BoardStroke(listOf(Offset(55f, 230f), Offset(390f, 230f)), inkColor, 5f, pageNumber))
+            }
+            "erase", "clear" -> {
+                snapshotInk()
+                if (action == "clear") strokes.removeAll { it.pageNumber == pageNumber }
+                else {
+                    val center = Offset(220f, 180f)
+                    val old = strokes.toList()
+                    strokes.clear()
+                    old.forEach { stroke -> strokes.addAll(eraseStrokeAt(stroke, center, 90f)) }
+                }
+            }
+        }
+        if (event.mediaUri.isNotBlank()) {
+            runCatching {
+                val uri = Uri.parse(event.mediaUri)
+                if (uri.scheme == "content" || uri.scheme == "file") {
+                    snapshot()
+                    assets.add(BoardAsset(java.util.UUID.randomUUID().toString(), uri, BoardAssetKind.IMAGE,
+                        x = if (event.boardLayout.equals("right", true)) 250f else 25f,
+                        y = 65f, scale = 1f, caption = event.media, pageNumber = pageNumber))
+                }
+            }
+        }
     }
 
     val importMedia = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
@@ -1491,7 +1557,10 @@ private fun TeacherStudio() {
     var scriptEvents by remember { mutableStateOf<List<LessonScriptEvent>>(emptyList()) }
     var scriptStatus by remember { mutableStateOf("JSON Script import या Validate करें।") }
     var isPlaying by remember { mutableStateOf(false) }
+    var isPaused by remember { mutableStateOf(false) }
     var currentEvent by remember { mutableIntStateOf(-1) }
+    var activeScriptEvent by remember { mutableStateOf<LessonScriptEvent?>(null) }
+    var scriptEventKey by remember { mutableIntStateOf(0) }
     var playbackJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
     val scope = rememberCoroutineScope()
     val tts = remember {
@@ -1522,6 +1591,8 @@ private fun TeacherStudio() {
         playbackJob?.cancel()
         playbackJob = null
         isPlaying = false
+        isPaused = false
+        activeScriptEvent = null
         tts.stop()
     }
     fun validateScript(): Boolean = runCatching {
@@ -1541,14 +1612,24 @@ private fun TeacherStudio() {
         if (scriptEvents.isEmpty() && !validateScript()) return
         stopScript()
         isPlaying = true
+        isPaused = false
         playbackJob = scope.launch {
             var previousTime = 0L
             scriptEvents.forEachIndexed { index, event ->
                 if (!isActive) return@launch
-                val waitSeconds = (event.timeSeconds - previousTime).coerceAtLeast(0L)
-                if (waitSeconds > 0L) delay(waitSeconds * 1000L)
+                val waitMillis = (event.timeSeconds - previousTime).coerceAtLeast(0L) * 1000L
+                var waited = 0L
+                while (waited < waitMillis && isActive) {
+                    if (isPaused) { delay(100L); continue }
+                    val step = minOf(100L, waitMillis - waited)
+                    delay(step)
+                    waited += step
+                }
+                while (isPaused && isActive) delay(100L)
                 if (!isActive) return@launch
                 currentEvent = index
+                activeScriptEvent = event
+                scriptEventKey += 1
                 selectedExpression = scriptExpression(event.expression)
                 selectedBodyLanguage = scriptGesture(event.gesture)
                 selectedPoint = when (event.gesture.lowercase(Locale.ROOT)) {
@@ -1574,7 +1655,7 @@ private fun TeacherStudio() {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text("MY TEACHER — CLASSROOM", color = Color.White, style = MaterialTheme.typography.titleLarge)
             Text("Portrait app • 16:9 classroom scene • Fixed camera", color = Color.LightGray)
-            DigitalClassroomBoard(selectedPoint, selectedExpression, selectedBodyLanguage)
+            DigitalClassroomBoard(selectedPoint, selectedExpression, selectedBodyLanguage, activeScriptEvent, scriptEventKey)
             Column(Modifier.fillMaxWidth().background(Color(0xFFE8F0FE), RoundedCornerShape(12.dp)).padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("AUTOMATIC LESSON SCRIPT", style = MaterialTheme.typography.titleMedium)
                 Text("JSON events • कोई fixed duration cap नहीं • event timeline")
@@ -1593,7 +1674,7 @@ private fun TeacherStudio() {
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Button(onClick = { playScript() }, enabled = !isPlaying) { Text("Play Script") }
-                    OutlinedButton(onClick = { stopScript() }, enabled = isPlaying) { Text("Stop") }
+                    OutlinedButton(onClick = { isPaused = !isPaused; if (isPaused) tts.stop() }, enabled = isPlaying) { Text(if (isPaused) "Resume" else "Pause") }\n                    OutlinedButton(onClick = { stopScript() }, enabled = isPlaying) { Text("Stop") }
                     OutlinedButton(onClick = { currentEvent = -1; selectedExpression = "Neutral"; selectedBodyLanguage = null; selectedPoint = "Full body"; tts.stop() }) { Text("Reset") }
                 }
                 Text(scriptStatus, style = MaterialTheme.typography.bodySmall)
