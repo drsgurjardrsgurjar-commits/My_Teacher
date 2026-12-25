@@ -1568,7 +1568,6 @@ LaunchedEffect(scriptEventKey, scriptEvent) {
                 }
             }
         }
-    }
     if (showTimelineDialog) AlertDialog(
         onDismissRequest = { showTimelineDialog = false },
         title = { Text("Indian History Timeline") },
