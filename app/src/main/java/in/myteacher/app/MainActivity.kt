@@ -556,15 +556,19 @@ private fun BoardAssetView(asset: BoardAsset, pdfBitmaps: Map<String, List<Bitma
         BoardAssetKind.IMAGE -> {
             val bitmap = remember(asset.uri, asset.cropLeft, asset.cropTop, asset.cropRight, asset.cropBottom) {
                 runCatching {
-                    context.contentResolver.openInputStream(asset.uri)?.use { input ->
-                        val source = BitmapFactory.decodeStream(input)
-                        if (source == null) null else {
-                            val left = (source.width * asset.cropLeft).toInt().coerceIn(0, source.width - 1)
-                            val top = (source.height * asset.cropTop).toInt().coerceIn(0, source.height - 1)
-                            val right = (source.width * asset.cropRight).toInt().coerceIn(left + 1, source.width)
-                            val bottom = (source.height * asset.cropBottom).toInt().coerceIn(top + 1, source.height)
-                            Bitmap.createBitmap(source, left, top, right - left, bottom - top)
-                        }
+                    // Decode large phone photos at a bounded resolution to avoid OOM/app exit.
+                    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                    context.contentResolver.openInputStream(asset.uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+                    var sample = 1
+                    while (bounds.outWidth / sample > 2048 || bounds.outHeight / sample > 2048) sample *= 2
+                    val options = BitmapFactory.Options().apply { inSampleSize = sample.coerceAtLeast(1) }
+                    val source = context.contentResolver.openInputStream(asset.uri)?.use { BitmapFactory.decodeStream(it, null, options) }
+                    if (source == null) null else {
+                        val left = (source.width * asset.cropLeft).toInt().coerceIn(0, source.width - 1)
+                        val top = (source.height * asset.cropTop).toInt().coerceIn(0, source.height - 1)
+                        val right = (source.width * asset.cropRight).toInt().coerceIn(left + 1, source.width)
+                        val bottom = (source.height * asset.cropBottom).toInt().coerceIn(top + 1, source.height)
+                        Bitmap.createBitmap(source, left, top, right - left, bottom - top).also { if (it !== source) source.recycle() }
                     }
                 }.getOrNull()
             }
@@ -1795,7 +1799,17 @@ private fun TeacherOverlay(
     teacherAction: String?,
     teacherTalking: Boolean
 ) {
-    // Isolated composable keeps AnimatedVisibility out of the surrounding ColumnScope.
+    // Entry glow is temporary: it switches off after the entrance and never remains lit.
+    var glowActive by remember { mutableStateOf(false) }
+    LaunchedEffect(visible) {
+        if (visible) {
+            glowActive = true
+            delay(700)
+            glowActive = false
+        } else {
+            glowActive = false
+        }
+    }
     Box(Modifier.fillMaxSize()) {
         AnimatedVisibility(
             visible = visible,
@@ -1804,7 +1818,9 @@ private fun TeacherOverlay(
             exit = fadeOut(animationSpec = tween(260)) + scaleOut(targetScale = 0.72f, animationSpec = tween(260))
         ) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
-                Box(Modifier.fillMaxSize(0.92f).background(Brush.radialGradient(colors = listOf(Color(0xAA38BDF8), Color(0x553B82F6), Color.Transparent))))
+                if (glowActive) {
+                    Box(Modifier.fillMaxSize(0.92f).background(Brush.radialGradient(colors = listOf(Color(0xAA38BDF8), Color(0x553B82F6), Color.Transparent))))
+                }
                 TeacherModelPreview(
                     teacherPoint,
                     teacherExpression,
