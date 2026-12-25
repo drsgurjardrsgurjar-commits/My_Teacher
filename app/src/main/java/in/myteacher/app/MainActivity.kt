@@ -1685,7 +1685,8 @@ private fun TeacherStudio() {
                                 tts.speak(event.dialogue, TextToSpeech.QUEUE_FLUSH, null, "lesson_resume_${currentEvent}")
                             }
                         }
-                    }, enabled = isPlaying) { Text(if (isPaused) "Resume" else "Pause") }\n                    OutlinedButton(onClick = { stopScript() }, enabled = isPlaying) { Text("Stop") }
+                    }, enabled = isPlaying) { Text(if (isPaused) "Resume" else "Pause") }
+                    OutlinedButton(onClick = { stopScript() }, enabled = isPlaying) { Text("Stop") }
                     OutlinedButton(onClick = { currentEvent = -1; selectedExpression = "Neutral"; selectedBodyLanguage = null; selectedPoint = "Full body"; tts.stop() }) { Text("Reset") }
                 }
                 Text(scriptStatus, style = MaterialTheme.typography.bodySmall)
