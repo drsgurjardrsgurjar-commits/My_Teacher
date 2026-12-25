@@ -1370,7 +1370,8 @@ LaunchedEffect(scriptEventKey, scriptEvent) {
                                     val miniModifier = Modifier.offset(x = (item.x * 0.12f).dp, y = (item.y * 0.12f).dp)
                                         .size(width = 24.dp, height = 15.dp)
                                     when (item.kind) {
-                                        BoardAssetKind.IMAGE, BoardAssetKind.PDF_PAGE -> BoardAssetView(item, pdfBitmaps, miniModifier)
+                                        BoardAssetKind.IMAGE -> AsyncImage(item.uri, item.caption, miniModifier, contentScale = ContentScale.Crop)
+                                        BoardAssetKind.PDF_PAGE -> BoardAssetView(item, pdfBitmaps, miniModifier)
                                         BoardAssetKind.TEXT -> Text(item.caption.take(22), modifier = miniModifier, color = Color(item.textColorArgb), fontSize = 4.sp, maxLines = 2)
                                         BoardAssetKind.VIDEO -> Box(miniModifier.background(Color.DarkGray), contentAlignment = Alignment.Center) { Text("▶", color = Color.White, fontSize = 7.sp) }
                                     }
