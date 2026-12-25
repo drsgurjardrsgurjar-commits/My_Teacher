@@ -1513,6 +1513,7 @@ LaunchedEffect(scriptEventKey, scriptEvent) {
                 }
             }
             }
+            Box(Modifier.fillMaxSize()) {
             AnimatedVisibility(
                 visible = teacherVisible,
                 modifier = Modifier.align(Alignment.BottomStart).fillMaxWidth(0.46f).fillMaxHeight(0.98f),
@@ -1523,6 +1524,7 @@ LaunchedEffect(scriptEventKey, scriptEvent) {
                     Box(Modifier.fillMaxSize(0.92f).background(Brush.radialGradient(colors = listOf(Color(0xAA38BDF8), Color(0x553B82F6), Color.Transparent))))
                     TeacherModelPreview(teacherPoint, teacherExpression, teacherAction, teacherTalking, Modifier.fillMaxWidth(0.92f).fillMaxHeight(0.98f))
                 }
+            }
             }
         }
         if (!fullScreen) {
