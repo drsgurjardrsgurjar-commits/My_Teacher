@@ -69,6 +69,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.IntOffset
 import kotlin.math.roundToInt
 import coil.compose.AsyncImage
+import io.github.sceneview.SurfaceType
 import io.github.sceneview.SceneView
 import io.github.sceneview.rememberModelInstance
 import io.github.sceneview.node.ModelNode
@@ -336,7 +337,11 @@ private fun TeacherModelPreview(
         modifier,
         contentAlignment = Alignment.BottomCenter
     ) {
-        SceneView(modifier = Modifier.fillMaxSize()) {
+        SceneView(
+            modifier = Modifier.fillMaxSize(),
+            surfaceType = SurfaceType.TextureSurface,
+            isOpaque = false
+        ) {
             val teacher = rememberModelInstance(modelLoader, "models/The_Gentleman.glb")
             if (teacher != null) {
                 ModelNode(
