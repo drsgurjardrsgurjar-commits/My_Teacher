@@ -54,6 +54,30 @@ jobs:
           for i, node in enumerate(doc.get('nodes', [])):
               if any(k in node for k in ('skin', 'mesh')) or node.get('name'):
                   print('NODE', i, node.get('name'), 'skin=', node.get('skin'), 'mesh=', node.get('mesh'))
+          nodes = doc.get('nodes', [])
+          parents = {}
+          for parent_index, node in enumerate(nodes):
+              for child_index in node.get('children', []):
+                  parents[child_index] = parent_index
+          focus = [i for i, node in enumerate(nodes) if node.get('name') == 'WeaponR']
+          def describe(index, relation):
+              node = nodes[index]
+              print('WEAPONR_' + relation, index, 'name=', node.get('name'),
+                    'parent=', parents.get(index), 'children=', node.get('children', []),
+                    'translation=', node.get('translation', [0, 0, 0]),
+                    'rotation=', node.get('rotation', [0, 0, 0, 1]),
+                    'scale=', node.get('scale', [1, 1, 1]),
+                    'mesh=', node.get('mesh'), 'skin=', node.get('skin'))
+          for index in focus:
+              describe(index, 'FOCUS')
+              parent = parents.get(index)
+              depth = 0
+              while parent is not None and depth < 8:
+                  describe(parent, 'ANCESTOR_' + str(depth + 1))
+                  parent = parents.get(parent)
+                  depth += 1
+              for child in nodes[index].get('children', []):
+                  describe(child, 'CHILD')
           PY
       - name: Build debug APK (retry transient Maven rate limits)
         run: |
