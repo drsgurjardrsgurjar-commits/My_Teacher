@@ -326,10 +326,8 @@ private fun TeacherModelPreview(
     val modelNode = remember { mutableStateOf<ModelNode?>(null) }
 
     Box(
-        modifier
-            .clip(RoundedCornerShape(16.dp))
-            .background(Color(0xFF20252B)),
-        contentAlignment = Alignment.Center
+        modifier,
+        contentAlignment = Alignment.BottomCenter
     ) {
         SceneView(modifier = Modifier.fillMaxSize()) {
             val teacher = rememberModelInstance(modelLoader, "models/The_Gentleman.glb")
@@ -1384,9 +1382,8 @@ LaunchedEffect(scriptEventKey, scriptEvent) {
                 OutlinedButton(onClick = { snapshot(); assets.clear(); selectedId = null }) { Text("Reset") }
             }
         }
-        Row(Modifier.fillMaxWidth().aspectRatio(16f / 9f), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            TeacherModelPreview(teacherPoint, teacherExpression, teacherAction, teacherTalking, Modifier.weight(0.38f).fillMaxHeight())
-            Box(Modifier.weight(0.62f).fillMaxHeight().background(Color(0xFFFDFDFD))
+        Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f)) {
+            Box(Modifier.fillMaxSize().background(Color(0xFFFDFDFD))
                 .pointerInput(drawTool) {
                     detectTransformGestures { _, pan, zoom, _ ->
                         if (zoom != 1f) boardZoom = (boardZoom * zoom).coerceIn(0.5f, 3.5f)
@@ -1504,6 +1501,10 @@ LaunchedEffect(scriptEventKey, scriptEvent) {
                 }
             }
             }
+            TeacherModelPreview(
+                teacherPoint, teacherExpression, teacherAction, teacherTalking,
+                Modifier.align(Alignment.BottomStart).fillMaxWidth(0.42f).fillMaxHeight(0.96f)
+            )
         }
         if (!fullScreen) {
             Text("Page " + (pageNumber + 1) + " • Items: " + pageAssets.size + " • Board " + (boardIndex + 1), color = Color.White)
