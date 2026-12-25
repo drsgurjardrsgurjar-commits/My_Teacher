@@ -2087,8 +2087,14 @@ private fun TeacherStudio() {
                 }
                 scriptEventKey += 1
                 selectedExpression = scriptExpression(event.expression)
-                selectedBodyLanguage = scriptGesture(event.gesture) ?: scriptGaze(event.gaze)
-                selectedPoint = when (event.gesture.trim().lowercase(Locale.ROOT)) {
+                val scriptBoardAction = event.boardAction.trim().lowercase(Locale.ROOT)
+                val isScriptStroke = scriptBoardAction in setOf("stroke", "draw_path")
+                // A timed board stroke and the teacher's writing pose begin in the same script event.
+                selectedBodyLanguage = scriptGesture(event.gesture)
+                    ?: if (isScriptStroke) scriptGesture("write") else scriptGaze(event.gaze)
+                selectedPoint = when {
+                    isScriptStroke -> "Writing"
+                    else -> when (event.gesture.trim().lowercase(Locale.ROOT)) {
                     "walk_to_board" -> "Walk to board"
                     "turn_back", "turn_to_board" -> "Turn back"
                     "walk", "walking", "walk_and_talk" -> "Walking"
@@ -2097,6 +2103,7 @@ private fun TeacherStudio() {
                     "sit", "sitting" -> "Sitting"
                     "stand", "standing", "idle" -> "Standing"
                     else -> "Full body"
+                    }
                 }
                 if (event.dialogue.isNotBlank()) {
                     if (event.pauseBeforeMs > 0L) delay(event.pauseBeforeMs)
