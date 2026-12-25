@@ -520,6 +520,7 @@ private fun DigitalClassroomBoard(teacherPoint: String = "Full body", teacherExp
     val pageAssets = assets.filter { it.pageNumber == pageNumber }
     val pdfBitmaps = remember { mutableStateMapOf<String, List<Bitmap>>() }
     var selectedId by remember { mutableStateOf<String?>(null) }
+    var scriptTargetId by remember { mutableStateOf<String?>(null) }
     val selectedIds = remember { mutableStateListOf<String>() }
     var multiSelect by remember { mutableStateOf(false) }
     var copiedAsset by remember { mutableStateOf<BoardAsset?>(null) }
@@ -606,6 +607,19 @@ private fun DigitalClassroomBoard(teacherPoint: String = "Full body", teacherExp
             else -> Color(0xFFD32F2F)
         }
         if (event.pageNumber > 0) pageNumber = event.pageNumber
+        scriptTargetId = null
+        val targetQuery = event.target.trim()
+        val targetAsset = if (targetQuery.isBlank()) null else assets.firstOrNull { asset ->
+            asset.pageNumber == pageNumber && listOf(asset.caption, asset.id, asset.uri.lastPathSegment.orEmpty())
+                .any { label ->
+                    label.isNotBlank() && (label.contains(targetQuery, ignoreCase = true) ||
+                        targetQuery.contains(label, ignoreCase = true))
+                }
+        }
+        if (targetAsset != null) {
+            scriptTargetId = targetAsset.id
+            selectedId = targetAsset.id
+        }
         when (action) {
             "write", "text", "type" -> if (event.boardText.isNotBlank()) {
                 snapshot()
@@ -618,9 +632,12 @@ private fun DigitalClassroomBoard(teacherPoint: String = "Full body", teacherExp
             }
             "circle", "highlight" -> {
                 snapshotInk()
-                val cx = if (event.boardLayout.equals("right", true)) 330f else 190f
-                val cy = 180f
-                val radius = 75f
+                val density = context.resources.displayMetrics.density
+                val target = targetAsset
+                val cx = if (target != null) target.x + (if (target.kind == BoardAssetKind.VIDEO) 110f else 120f) * density
+                    else if (event.boardLayout.equals("right", true)) 330f else 190f
+                val cy = if (target != null) target.y + (if (target.kind == BoardAssetKind.VIDEO) 70f else 90f) * density else 180f
+                val radius = if (target != null) (if (target.kind == BoardAssetKind.VIDEO) 125f else 140f) * density else 75f
                 val points = (0..80).map { n ->
                     val angle = n * 2.0 * Math.PI / 80.0
                     Offset(cx + radius * kotlin.math.cos(angle).toFloat(), cy + radius * kotlin.math.sin(angle).toFloat())
