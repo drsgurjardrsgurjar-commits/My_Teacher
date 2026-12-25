@@ -621,6 +621,41 @@ private fun DigitalClassroomBoard(teacherPoint: String = "Full body", teacherExp
             selectedId = targetAsset.id
         }
         when (action) {
+            "select", "select_tool" -> drawTool = "SELECT"
+            "pan", "pan_tool" -> drawTool = "PAN"
+            "pen", "draw" -> { drawTool = "PEN"; selectedInkColor = inkColor }
+            "marker" -> { drawTool = "MARKER"; selectedInkColor = inkColor }
+            "highlighter", "highlight_tool" -> { drawTool = "HIGHLIGHTER"; selectedInkColor = inkColor }
+            "eraser", "erase_tool" -> drawTool = "ERASER"
+            "full_eraser" -> { snapshotInk(); strokes.removeAll { it.pageNumber == pageNumber }; activePoints = emptyList(); drawTool = "SELECT" }
+            "line", "dotted_line", "dashed_line", "circle_tool", "rectangle", "triangle", "arrow" ->
+                drawTool = action.uppercase(Locale.ROOT)
+            "zoom_in" -> boardZoom = (boardZoom * 1.2f).coerceAtMost(3.5f)
+            "zoom_out" -> boardZoom = (boardZoom / 1.2f).coerceAtLeast(0.5f)
+            "reset_view" -> { boardZoom = 1f; boardPanX = 0f; boardPanY = 0f; drawTool = "SELECT" }
+            "next_page" -> { pageNumber++; selectedId = null }
+            "previous_page", "prev_page" -> { pageNumber = (pageNumber - 1).coerceAtLeast(0); selectedId = null }
+            "insert_page", "new_page" -> {
+                snapshot(); snapshotInk()
+                assets.indices.filter { assets[it].pageNumber >= pageNumber + 1 }.forEach { idx ->
+                    assets[idx] = assets[idx].copy(pageNumber = assets[idx].pageNumber + 1)
+                }
+                strokes.indices.filter { strokes[it].pageNumber >= pageNumber + 1 }.forEach { idx ->
+                    strokes[idx] = strokes[idx].copy(pageNumber = strokes[idx].pageNumber + 1)
+                }
+                pageNumber++; selectedId = null
+            }
+            "clear_ink" -> { snapshotInk(); strokes.removeAll { it.pageNumber == pageNumber }; activePoints = emptyList() }
+            "undo_ink" -> undoInk()
+            "redo_ink" -> redoInk()
+            "delete_target", "delete_asset" -> targetAsset?.let { snapshot(); assets.removeAll { asset -> asset.id == it.id }; selectedId = null; scriptTargetId = null }
+            "duplicate_target", "duplicate_asset" -> targetAsset?.let {
+                snapshot()
+                val copy = it.copy(id = java.util.UUID.randomUUID().toString(), x = it.x + 24f, y = it.y + 24f, locked = false, groupId = null)
+                assets.add(copy); selectedId = copy.id
+            }
+            "rotate_target", "rotate_asset" -> targetAsset?.let { target -> updateAsset(target.id) { it.copy(rotation = it.rotation + 90f) } }
+            "resize_target", "resize_asset" -> targetAsset?.let { target -> updateAsset(target.id) { it.copy(scale = (it.scale * 1.15f).coerceAtMost(3f)) } }
             "write", "text", "type" -> if (event.boardText.isNotBlank()) {
                 snapshot()
                 val x = if (event.boardLayout.equals("right", true)) 250f else 35f
