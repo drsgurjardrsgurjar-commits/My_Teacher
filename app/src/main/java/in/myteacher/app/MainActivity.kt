@@ -1850,8 +1850,11 @@ private fun TeacherStudio() {
         val data = result.data
         if (result.resultCode == android.app.Activity.RESULT_OK && data != null) {
             val activity = context as? ComponentActivity
-            if (activity != null) beginBoardRecording(projectionManager.getMediaProjection(result.resultCode, data))
-            else recordingStatus = "MediaProjection activity उपलब्ध नहीं है।"
+            if (activity != null) {
+                val projection = projectionManager.getMediaProjection(result.resultCode, data)
+                if (projection != null) beginBoardRecording(projection)
+                else recordingStatus = "MediaProjection शुरू नहीं हो सका।"
+            } else recordingStatus = "MediaProjection activity उपलब्ध नहीं है।"
         } else recordingStatus = "Screen/audio capture अनुमति नहीं मिली।"
     }
     val audioPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
