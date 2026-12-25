@@ -77,6 +77,7 @@ import io.github.sceneview.rememberModelInstance
 import io.github.sceneview.node.ModelNode
 import io.github.sceneview.math.Rotation
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.flow.collect
@@ -1820,6 +1821,7 @@ private fun TeacherStudio() {
     var activeScriptEvent by remember { mutableStateOf<LessonScriptEvent?>(null) }
     var scriptEventKey by remember { mutableIntStateOf(0) }
     var playbackJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+    var speechCompletion by remember { mutableStateOf<CompletableDeferred<Unit>?>(null) }
     val scope = rememberCoroutineScope()
     val tts = remember {
         TextToSpeech(context) { status ->
@@ -1834,11 +1836,23 @@ private fun TeacherStudio() {
                 Handler(Looper.getMainLooper()).post { isTeacherSpeaking = true }
             }
             override fun onDone(utteranceId: String?) {
-                Handler(Looper.getMainLooper()).post { isTeacherSpeaking = false }
+                Handler(Looper.getMainLooper()).post {
+                    isTeacherSpeaking = false
+                    speechCompletion?.complete(Unit)
+                }
+            }
+            override fun onStop(utteranceId: String?, interrupted: Boolean) {
+                Handler(Looper.getMainLooper()).post {
+                    isTeacherSpeaking = false
+                    speechCompletion?.complete(Unit)
+                }
             }
             @Deprecated("Deprecated in Java")
             override fun onError(utteranceId: String?) {
-                Handler(Looper.getMainLooper()).post { isTeacherSpeaking = false }
+                Handler(Looper.getMainLooper()).post {
+                    isTeacherSpeaking = false
+                    speechCompletion?.complete(Unit)
+                }
             }
         })
         onDispose { tts.stop(); tts.shutdown() }
@@ -1924,7 +1938,12 @@ private fun TeacherStudio() {
                     if (language == TextToSpeech.LANG_MISSING_DATA || language == TextToSpeech.LANG_NOT_SUPPORTED) {
                         tts.setLanguage(Locale.getDefault())
                     }
-                    tts.speak(event.dialogue, TextToSpeech.QUEUE_FLUSH, null, "lesson_event_${index}")
+                    val completion = CompletableDeferred<Unit>()
+                    speechCompletion = completion
+                    val speakResult = tts.speak(event.dialogue, TextToSpeech.QUEUE_FLUSH, null, "lesson_event_${index}")
+                    if (speakResult == TextToSpeech.ERROR) completion.complete(Unit)
+                    completion.await()
+                    if (speechCompletion === completion) speechCompletion = null
                 }
                 previousTime = event.timeSeconds
             }
