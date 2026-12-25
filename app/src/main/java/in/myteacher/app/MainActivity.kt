@@ -2025,16 +2025,19 @@ private fun TeacherStudio() {
             require(event.voice.trim().lowercase(Locale.ROOT) in allowedVoices) {
                 "Event $n: unsupported voice '${event.voice}'"
             }
+            val requestedTtsLocale = when (event.voice.trim().lowercase(Locale.ROOT)) {
+                "english", "en", "en-us", "en-gb" -> Locale.US
+                else -> Locale("hi", "IN")
+            }
+            require(tts.isLanguageAvailable(requestedTtsLocale) >= TextToSpeech.LANG_AVAILABLE) {
+                "Event $n: चुनी गई भाषा '${event.voice.ifBlank { "Hindi" }}' इस फोन के TTS engine में उपलब्ध नहीं है; script रोकी गई।"
+            }
             if (event.voiceName.isNotBlank()) {
-                val requestedLocale = when (event.voice.trim().lowercase(Locale.ROOT)) {
-                    "english", "en", "en-us", "en-gb" -> "en"
-                    else -> "hi"
-                }
                 val exactVoice = tts.voices.orEmpty().firstOrNull { it.name == event.voiceName }
                 require(exactVoice != null) {
                     "Event $n: voice_name '${event.voiceName}' इस फोन के TTS engine में उपलब्ध नहीं है"
                 }
-                require(exactVoice.locale.language == requestedLocale) {
+                require(exactVoice.locale.language == requestedTtsLocale.language) {
                     "Event $n: voice_name '${event.voiceName}' चुनी गई भाषा '${event.voice}' से मेल नहीं खाता"
                 }
             }
@@ -2131,15 +2134,16 @@ private fun TeacherStudio() {
                     }
                     tts.setSpeechRate((event.voiceSpeed * deliveryRate).coerceIn(0.5f, 2.0f))
                     tts.setPitch((event.voicePitch * deliveryPitch).coerceIn(0.5f, 2.0f))
-                    val language = when (event.voice.trim().lowercase(Locale.ROOT)) {
-                        "english", "en", "en-us", "en-gb" -> tts.setLanguage(Locale.US)
-                        "hindi", "hi", "hi-in", "hinglish", "hi-en", "", "natural" -> tts.setLanguage(Locale("hi", "IN"))
-                        else -> tts.setLanguage(Locale("hi", "IN"))
+                    val selectedLocale = when (event.voice.trim().lowercase(Locale.ROOT)) {
+                        "english", "en", "en-us", "en-gb" -> Locale.US
+                        else -> Locale("hi", "IN")
                     }
-                    val selectedLocale = if (language == TextToSpeech.LANG_MISSING_DATA || language == TextToSpeech.LANG_NOT_SUPPORTED) {
-                        tts.setLanguage(Locale.getDefault())
-                        Locale.getDefault()
-                    } else if (event.voice.trim().lowercase(Locale.ROOT) in listOf("english", "en", "en-us", "en-gb")) Locale.US else Locale("hi", "IN")
+                    val languageStatus = tts.setLanguage(selectedLocale)
+                    if (languageStatus < TextToSpeech.LANG_AVAILABLE) {
+                        scriptStatus = "Event ${index + 1}: TTS भाषा उपलब्ध नहीं; कोई दूसरी भाषा चुनकर script फिर validate करें।"
+                        isPlaying = false
+                        return@launch
+                    }
                     val installedVoices = tts.voices.orEmpty().filter { it.locale.language == selectedLocale.language }
                     val requestedVoice = installedVoices.firstOrNull { it.name == event.voiceName }
                     val preferredVoice = requestedVoice ?: installedVoices
