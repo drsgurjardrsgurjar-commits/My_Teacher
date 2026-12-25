@@ -412,6 +412,7 @@ private fun TeacherModelPreview(
         val node = modelNode.value ?: return@LaunchedEffect
         when (selectedPoint) {
             "Walking" -> node.playAnimation("Walk", loop = true)
+            "Writing" -> node.playAnimation("Write on the board", loop = true)
             "Standing", "Full body" -> node.playAnimation("Idle", loop = true)
             "Sitting" -> node.playAnimation("Sit idle (chair)", loop = true)
             "Walk to board" -> {
@@ -528,7 +529,8 @@ private data class BoardAsset(
     val groupId: String? = null,
     val textSizeSp: Float = 22f,
     val textColorArgb: Int = android.graphics.Color.BLACK,
-    val textBackgroundArgb: Int = android.graphics.Color.WHITE
+    val textBackgroundArgb: Int = android.graphics.Color.WHITE,
+    val revealText: Boolean = false
 )
 
 private fun renderPdfPages(context: android.content.Context, uri: Uri): List<Bitmap> {
@@ -557,6 +559,16 @@ private fun renderPdfPages(context: android.content.Context, uri: Uri): List<Bit
 @Composable
 private fun BoardAssetView(asset: BoardAsset, pdfBitmaps: Map<String, List<Bitmap>>, modifier: Modifier = Modifier) {
     val context = LocalContext.current
+    var revealedCharacters by remember(asset.id, asset.caption) { mutableIntStateOf(if (asset.revealText) 0 else asset.caption.length) }
+    LaunchedEffect(asset.id, asset.caption, asset.revealText) {
+        if (asset.revealText) {
+            revealedCharacters = 0
+            while (revealedCharacters < asset.caption.length) {
+                revealedCharacters = (revealedCharacters + 1).coerceAtMost(asset.caption.length)
+                delay(28L)
+            }
+        } else revealedCharacters = asset.caption.length
+    }
     when (asset.kind) {
         BoardAssetKind.IMAGE -> {
             val bitmap = remember(asset.uri, asset.cropLeft, asset.cropTop, asset.cropRight, asset.cropBottom) {
@@ -589,7 +601,7 @@ private fun BoardAssetView(asset: BoardAsset, pdfBitmaps: Map<String, List<Bitma
             if (bitmap != null) androidx.compose.foundation.Image(bitmap.asImageBitmap(), asset.caption, modifier, contentScale = ContentScale.Fit)
                 else Box(modifier, contentAlignment = Alignment.Center) { Text("PDF page loading…") }
         }
-        BoardAssetKind.TEXT -> Box(modifier.background(Color(asset.textBackgroundArgb)).padding(8.dp), contentAlignment = Alignment.CenterStart) { Text(asset.caption, color = Color(asset.textColorArgb), fontSize = asset.textSizeSp.sp) }
+        BoardAssetKind.TEXT -> Box(modifier.background(Color(asset.textBackgroundArgb)).padding(8.dp), contentAlignment = Alignment.CenterStart) { Text(asset.caption.take(revealedCharacters), color = Color(asset.textColorArgb), fontSize = asset.textSizeSp.sp) }
     }
 }
 
@@ -1176,13 +1188,13 @@ LaunchedEffect(scriptEventKey, scriptEvent) {
             }
             "rotate_target", "rotate_asset" -> targetAsset?.let { target -> updateAsset(target.id) { it.copy(rotation = it.rotation + 90f) } }
             "resize_target", "resize_asset" -> targetAsset?.let { target -> updateAsset(target.id) { it.copy(scale = (it.scale * 1.15f).coerceAtMost(3f)) } }
-            "write", "text", "type" -> if (event.boardText.isNotBlank()) {
+            "write", "write_text", "text", "type" -> if (event.boardText.isNotBlank()) {
                 snapshot()
                 val x = if (event.boardLayout.equals("right", true)) 250f else 35f
                 assets.add(BoardAsset(java.util.UUID.randomUUID().toString(), Uri.EMPTY, BoardAssetKind.TEXT,
                     x=x, y=45f, caption=event.boardText, pageNumber=pageNumber,
                     textSizeSp=24f, textColorArgb=android.graphics.Color.BLACK,
-                    textBackgroundArgb=android.graphics.Color.TRANSPARENT))
+                    textBackgroundArgb=android.graphics.Color.TRANSPARENT, revealText=true))
                 selectedId = assets.last().id
             }
             "circle", "highlight" -> {
@@ -1963,7 +1975,7 @@ private fun TeacherStudio() {
                 selectedPoint = when (event.gesture.trim().lowercase(Locale.ROOT)) {
                     "walk", "walking", "walk_to_board", "walk_and_talk" -> "Walking"
                     "turn", "turn_back", "turn_to_board" -> "Turning"
-                    "write", "writing", "write_on_board" -> "Hand gestures"
+                    "write", "writing", "write_on_board" -> "Writing"
                     "sit", "sitting" -> "Sitting"
                     "stand", "standing", "idle" -> "Standing"
                     else -> "Full body"
