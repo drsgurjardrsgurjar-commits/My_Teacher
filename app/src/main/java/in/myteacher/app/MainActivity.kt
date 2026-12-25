@@ -26,6 +26,9 @@ import org.json.JSONObject
 import java.io.File
 import java.util.Locale
 import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
+import android.os.Handler
+import android.os.Looper
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -246,30 +249,53 @@ private fun parseLessonScript(source: String): Pair<String, List<LessonScriptEve
     return lesson to events
 }
 
-private fun scriptExpression(value: String): String = when (value.lowercase(Locale.ROOT)) {
+private fun scriptExpression(value: String): String = when (value.trim().lowercase(Locale.ROOT)) {
     "smile", "smiling" -> "Smiling"
     "focused", "serious" -> "Serious"
     "happy" -> "Happy"
     "laugh", "laughing" -> "Laugh"
     "sad" -> "Sad"
-    "crying" -> "Crying"
-    "angry" -> "Angry"
-    "confused" -> "Confused"
-    "surprised" -> "Surprised"
-    "fear" -> "Fear"
-    "disgusted" -> "Disgusted"
+    "cry", "crying" -> "Crying"
+    "pain", "hurt" -> "Pain"
+    "angry", "anger" -> "Angry"
+    "confused", "confusion" -> "Confused"
+    "surprised", "surprise" -> "Surprised"
+    "fear", "afraid" -> "Fear"
+    "disgusted", "disgust" -> "Disgusted"
+    "contempt" -> "Contempt"
+    "smirk" -> "Smirk"
+    "flirty" -> "Flirty"
+    "scream", "shout" -> "Scream"
+    "tired" -> "Tired"
+    "bored" -> "Bored"
+    "shy" -> "Shy"
     "thinking" -> "Thinking"
+    "explaining" -> "Explaining"
+    "motivating" -> "Motivating"
+    "normal", "neutral", "" -> "Neutral"
     else -> "Neutral"
 }
 
-private fun scriptGesture(value: String): String? = when (value.lowercase(Locale.ROOT)) {
-    "welcome", "open_palms" -> "हथेली खोलकर समझाना"
-    "point_right", "point", "point_image" -> "फोटो के हिस्से की तरफ इशारा"
-    "count" -> "हाथ से गिनती करना"
-    "nod" -> "सिर हिलाना"
-    "thumbs_up" -> "सहमति दिखाना"
-    "write", "writing" -> "बोर्ड पर लिखने का अभिनय"
-    "talk", "explain" -> "दोनों हाथों से समझाना"
+private fun scriptGesture(value: String): String? = when (value.trim().lowercase(Locale.ROOT)) {
+    "welcome", "open_palms", "explain_open" -> "हथेली खोलकर समझाना"
+    "point_right", "point", "point_image", "point_at_board" -> "फोटो के हिस्से की तरफ इशारा"
+    "count", "counting" -> "हाथ से गिनती करना"
+    "nod", "head_nod" -> "सिर हिलाना"
+    "thumbs_up", "agree" -> "सहमति दिखाना"
+    "write", "writing", "write_on_board" -> "बोर्ड पर लिखने का अभिनय"
+    "talk", "explain", "talk_with_hands" -> "दोनों हाथों से समझाना"
+    "point_one_hand" -> "एक हाथ से इशारा"
+    "listen", "question_pause" -> "सवाल पूछते समय रुकना"
+    "listen_answer" -> "जवाब सुनने वाला भाव"
+    "walk_and_talk" -> "चलते हुए समझाना"
+    "natural_motion" -> "बोलते समय प्राकृतिक शरीर की गति"
+    else -> null
+}
+
+private fun scriptGaze(value: String): String? = when (value.trim().lowercase(Locale.ROOT)) {
+    "board", "toward_board", "look_board" -> "बोर्ड की तरफ देखना"
+    "camera", "students", "student", "audience" -> "Camera की तरफ देखना"
+    "listen", "student_answer" -> "विद्यार्थी की तरफ देखना"
     else -> null
 }
 
@@ -285,6 +311,7 @@ private fun TeacherModelPreview(
     selectedPoint: String,
     selectedExpression: String,
     selectedBodyLanguage: String?,
+    isTalking: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val modelNode = remember { mutableStateOf<ModelNode?>(null) }
@@ -351,10 +378,10 @@ private fun TeacherModelPreview(
 
     // One facial driver owns all morph writes. This prevents blinking, expressions and
     // mouth motion from overwriting one another in separate concurrent coroutines.
-    LaunchedEffect(modelNode.value, selectedExpression, selectedPoint) {
+    LaunchedEffect(modelNode.value, selectedExpression, selectedPoint, isTalking) {
         val node = modelNode.value ?: return@LaunchedEffect
         val base = expressionWeights(selectedExpression)
-        val talking = selectedPoint == "Mouth movement" ||
+        val talking = isTalking || selectedPoint == "Mouth movement" ||
             selectedPoint == "Jaw movement" || selectedPoint == "Face Rig"
         val visemes = listOf(29, 30, 32, 33, 31, 20)
         var visemeIndex = 0
@@ -515,7 +542,7 @@ private fun BoardAssetView(asset: BoardAsset, pdfBitmaps: Map<String, List<Bitma
 }
 
 @Composable
-private fun DigitalClassroomBoard(teacherPoint: String = "Full body", teacherExpression: String = "Neutral", teacherAction: String? = null, scriptEvent: LessonScriptEvent? = null, scriptEventKey: Int = 0, modifier: Modifier = Modifier) {
+private fun DigitalClassroomBoard(teacherPoint: String = "Full body", teacherExpression: String = "Neutral", teacherAction: String? = null, scriptEvent: LessonScriptEvent? = null, scriptEventKey: Int = 0, teacherTalking: Boolean = false, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val boards = remember { mutableStateListOf(mutableStateListOf<BoardAsset>()) }
     var boardIndex by remember { mutableIntStateOf(0) }
@@ -1289,7 +1316,7 @@ LaunchedEffect(scriptEventKey, scriptEvent) {
             }
         }
         Row(Modifier.fillMaxWidth().aspectRatio(16f / 9f), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            TeacherModelPreview(teacherPoint, teacherExpression, teacherAction, Modifier.weight(0.38f).fillMaxHeight())
+            TeacherModelPreview(teacherPoint, teacherExpression, teacherAction, teacherTalking, Modifier.weight(0.38f).fillMaxHeight())
             Box(Modifier.weight(0.62f).fillMaxHeight().background(Color(0xFFFDFDFD))
                 .pointerInput(drawTool) {
                     detectTransformGestures { _, pan, zoom, _ ->
@@ -1666,6 +1693,7 @@ private fun TeacherStudio() {
     var scriptStatus by remember { mutableStateOf("JSON Script import या Validate करें।") }
     var isPlaying by remember { mutableStateOf(false) }
     var isPaused by remember { mutableStateOf(false) }
+    var isTeacherSpeaking by remember { mutableStateOf(false) }
     var currentEvent by remember { mutableIntStateOf(-1) }
     var activeScriptEvent by remember { mutableStateOf<LessonScriptEvent?>(null) }
     var scriptEventKey by remember { mutableIntStateOf(0) }
@@ -1678,7 +1706,21 @@ private fun TeacherStudio() {
             }
         }
     }
-    DisposableEffect(tts) { onDispose { tts.stop(); tts.shutdown() } }
+    DisposableEffect(tts) {
+        tts.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+            override fun onStart(utteranceId: String?) {
+                Handler(Looper.getMainLooper()).post { isTeacherSpeaking = true }
+            }
+            override fun onDone(utteranceId: String?) {
+                Handler(Looper.getMainLooper()).post { isTeacherSpeaking = false }
+            }
+            @Deprecated("Deprecated in Java")
+            override fun onError(utteranceId: String?) {
+                Handler(Looper.getMainLooper()).post { isTeacherSpeaking = false }
+            }
+        })
+        onDispose { tts.stop(); tts.shutdown() }
+    }
     val importScript = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
             runCatching {
@@ -1702,6 +1744,7 @@ private fun TeacherStudio() {
         isPaused = false
         activeScriptEvent = null
         tts.stop()
+        isTeacherSpeaking = false
     }
     fun validateScript(): Boolean = runCatching {
         val parsed = parseLessonScript(scriptJson)
@@ -1739,7 +1782,7 @@ private fun TeacherStudio() {
                 activeScriptEvent = event
                 scriptEventKey += 1
                 selectedExpression = scriptExpression(event.expression)
-                selectedBodyLanguage = scriptGesture(event.gesture)
+                selectedBodyLanguage = scriptGesture(event.gesture) ?: scriptGaze(event.gaze)
                 selectedPoint = when (event.gesture.lowercase(Locale.ROOT)) {
                     "walk", "walk_to_board" -> "Walking"
                     "turn", "turn_back" -> "Turning"
@@ -1763,7 +1806,7 @@ private fun TeacherStudio() {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(8.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text("MY TEACHER — CLASSROOM", color = Color.White, style = MaterialTheme.typography.titleLarge)
             Text("Portrait app • 16:9 classroom scene • Fixed camera", color = Color.LightGray)
-            DigitalClassroomBoard(selectedPoint, selectedExpression, selectedBodyLanguage, activeScriptEvent, scriptEventKey)
+            DigitalClassroomBoard(selectedPoint, selectedExpression, selectedBodyLanguage, activeScriptEvent, scriptEventKey, isTeacherSpeaking)
             Column(Modifier.fillMaxWidth().background(Color(0xFFE8F0FE), RoundedCornerShape(12.dp)).padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("AUTOMATIC LESSON SCRIPT", style = MaterialTheme.typography.titleMedium)
                 Text("JSON events • कोई fixed duration cap नहीं • event timeline")
@@ -1795,7 +1838,7 @@ private fun TeacherStudio() {
                         }
                     }, enabled = isPlaying) { Text(if (isPaused) "Resume" else "Pause") }
                     OutlinedButton(onClick = { stopScript() }, enabled = isPlaying) { Text("Stop") }
-                    OutlinedButton(onClick = { currentEvent = -1; selectedExpression = "Neutral"; selectedBodyLanguage = null; selectedPoint = "Full body"; tts.stop() }) { Text("Reset") }
+                    OutlinedButton(onClick = { currentEvent = -1; selectedExpression = "Neutral"; selectedBodyLanguage = null; selectedPoint = "Full body"; tts.stop(); isTeacherSpeaking = false }) { Text("Reset") }
                 }
                 Text(scriptStatus, style = MaterialTheme.typography.bodySmall)
                 if (scriptEvents.isNotEmpty()) {
