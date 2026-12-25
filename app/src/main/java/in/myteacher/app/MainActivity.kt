@@ -1440,13 +1440,13 @@ LaunchedEffect(scriptEventKey, scriptEvent) {
                 TextButton(onClick = { selectedId?.let { id -> updateAsset(id) { it.copy(scale=(it.scale*1.15f).coerceAtMost(3f)) } } }, enabled = selectedId != null) { Text("Resize +") }
                 TextButton(onClick = { selectedId?.let { id -> updateAsset(id) { it.copy(scale=(it.scale/1.15f).coerceAtLeast(.35f)) } } }, enabled = selectedId != null) { Text("Resize −") }
                 TextButton(onClick = { selectedId?.let { id -> assets.firstOrNull { it.id == id && it.kind == BoardAssetKind.TEXT }?.let { textDraft = it.caption; textSizeSp = it.textSizeSp; textColorArgb = it.textColorArgb; textBackgroundArgb = it.textBackgroundArgb } }; showTextDialog=true }) { Text("Add / Edit Text") }
-                TextButton(onClick = { formulaDraft = ""; showFormulaDialog = true }) { Text("Formula Editor") }
-                TextButton(onClick = { showGeometryDialog = true }) { Text("Geometry Tools") }
-                TextButton(onClick = { graphSlopeDraft = "1"; graphInterceptDraft = "0"; showGraphDialog = true }) { Text("Graph Plotter") }
-                TextButton(onClick = { scienceChoice = "Atom"; showScienceDialog = true }) { Text("Science Diagrams") }
-                TextButton(onClick = { humanBodyChoice = "Human Body"; showHumanBodyDialog = true }) { Text("Human Body Diagrams") }
-                TextButton(onClick = { mapChoice = "World Map"; showMapDialog = true }) { Text("World Map & India Map") }
-                TextButton(onClick = { showTimelineDialog = true }) { Text("History Timeline") }
+
+
+
+
+
+
+
             }
             if (cropMode && selectedId != null) {
                 val cropIndex = assets.indexOfFirst { it.id == selectedId }
