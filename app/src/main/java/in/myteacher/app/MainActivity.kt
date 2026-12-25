@@ -255,7 +255,8 @@ private data class LessonScriptEvent(
     val voicePitch: Float = 1.0f,
     val value: String = "",
     val value2: String = "",
-    val boardIndex: Int = -1
+    val boardIndex: Int = -1,
+    val teacher: String = ""
 )
 
 private fun parseLessonScript(source: String): Pair<String, List<LessonScriptEvent>> {
@@ -284,7 +285,8 @@ private fun parseLessonScript(source: String): Pair<String, List<LessonScriptEve
             voicePitch = item.optDouble("voice_pitch", 1.0).toFloat().coerceIn(0.5f, 2.0f),
             value = item.optString("value", ""),
             value2 = item.optString("value2", ""),
-            boardIndex = item.optInt("board_index", -1)
+            boardIndex = item.optInt("board_index", -1),
+            teacher = item.optString("teacher", if (item.has("teacher_visible")) { if (item.optBoolean("teacher_visible")) "on" else "off" } else "")
         )
     }.sortedBy { it.timeSeconds }
     return lesson to events
@@ -2001,6 +2003,10 @@ private fun TeacherStudio() {
                 if (!isActive) return@launch
                 currentEvent = index
                 activeScriptEvent = event
+                when (event.teacher.trim().lowercase(Locale.ROOT)) {
+                    "on", "true", "show", "visible" -> teacherVisible = true
+                    "off", "false", "hide", "hidden" -> teacherVisible = false
+                }
                 scriptEventKey += 1
                 selectedExpression = scriptExpression(event.expression)
                 selectedBodyLanguage = scriptGesture(event.gesture) ?: scriptGaze(event.gaze)
