@@ -1927,27 +1927,6 @@ private fun TeacherStudio() {
                     }
                 }
             }
-            Column(Modifier.fillMaxWidth().background(Color(0xFFF3F4F6), RoundedCornerShape(12.dp)).padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("3D TEACHER — 21 POINT SYSTEM", style = MaterialTheme.typography.titleMedium)
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    items(characterPoints) { point ->
-                        FilterChip(selected = selectedPoint == point, onClick = { stopScript(); selectedPoint = point; selectedBodyLanguage = null }, label = { Text(point) })
-                    }
-                }
-                Text("HUMAN BODY LANGUAGE", style = MaterialTheme.typography.labelLarge)
-                bodyLanguageActions.forEach { action ->
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        RadioButton(selected = selectedBodyLanguage == action, onClick = { stopScript(); selectedBodyLanguage = action })
-                        Text(action, Modifier.padding(start = 8.dp))
-                    }
-                }
-                Text("FACE EXPRESSIONS", style = MaterialTheme.typography.labelLarge)
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    items(faceExpressions) { expression ->
-                        FilterChip(selected = selectedExpression == expression, onClick = { stopScript(); selectedExpression = expression }, label = { Text(expression) })
-                    }
-                }
-            }
         }
     }
 }
