@@ -1087,6 +1087,28 @@ LaunchedEffect(scriptEventKey, scriptEvent) {
                         targetQuery.contains(label, ignoreCase = true))
                 }
         }
+        val targetRequiredActions = setOf(
+            "delete_target", "delete_asset", "lock_target", "unlock_target", "toggle_lock",
+            "copy_target", "copy_asset", "layer_up", "layer_down", "move_target", "set_scale",
+            "set_rotation", "set_caption", "crop_reset", "group_target", "ungroup_target",
+            "duplicate_target", "duplicate_asset", "rotate_target", "rotate_asset",
+            "resize_target", "resize_asset"
+        )
+        if (action in targetRequiredActions && targetAsset == null) {
+            scriptStatus = "Script रुकी: '$targetQuery' target इस page पर नहीं मिला (event $scriptEventKey)।"
+            isPlaying = false
+            return@LaunchedEffect
+        }
+        if (action in setOf("paste_target", "paste_asset") && copiedAsset == null) {
+            scriptStatus = "Script रुकी: paste के लिए पहले copy_target/copy_asset चलना जरूरी है (event $scriptEventKey)।"
+            isPlaying = false
+            return@LaunchedEffect
+        }
+        if (action == "group_target" && (selectedIds + listOfNotNull(targetAsset?.id)).distinct().size < 2) {
+            scriptStatus = "Script रुकी: group_target के लिए कम-से-कम 2 selected assets जरूरी हैं (event $scriptEventKey)।"
+            isPlaying = false
+            return@LaunchedEffect
+        }
         if (targetAsset != null) {
             scriptTargetId = targetAsset.id
             selectedId = targetAsset.id
