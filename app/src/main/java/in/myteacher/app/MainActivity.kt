@@ -1998,6 +1998,8 @@ private fun TeacherStudio() {
         val allowedDeliveries = setOf("natural", "question", "questioning", "serious", "motivational", "motivation", "storytelling", "story", "emotional", "emotional_delivery")
         val allowedGazes = setOf("camera", "students", "student", "audience", "board", "toward_board", "look_board", "listen", "student_answer")
         val allowedTeachers = setOf("", "on", "true", "show", "visible", "off", "false", "hide", "hidden")
+        // Keep validation in exact sync with the runtime action dispatcher below.
+        // Previously accepted names with no dispatcher branch silently did nothing.
         val allowedBoardActions = setOf(
             "", "formula", "formula_editor", "insert_formula", "geometry", "geometry_diagram", "insert_geometry",
             "graph", "plot_graph", "linear_graph", "science_diagram", "science", "human_body_diagram", "human_body",
@@ -2011,7 +2013,8 @@ private fun TeacherStudio() {
             "layer_up", "layer_down", "move_target", "set_scale", "set_rotation", "set_caption", "crop_reset",
             "multi_select_on", "multi_select_off", "group_target", "ungroup_target", "undo_asset", "redo_asset",
             "delete_page", "duplicate_target", "duplicate_asset", "rotate_target", "rotate_asset", "resize_target",
-            "resize_asset", "write", "write_text", "text", "type", "circle", "highlight", "underline", "erase", "clear", "stroke", "draw_path"
+            "resize_asset", "stroke", "draw_path", "write", "write_text", "text", "type", "circle", "highlight",
+            "underline", "erase", "clear"
         )
         val allowedCameras = setOf("wide")
         parsed.second.forEachIndexed { index, event ->
