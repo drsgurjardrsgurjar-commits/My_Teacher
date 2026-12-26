@@ -2087,7 +2087,39 @@ private fun TeacherStudio() {
                     "Event $n: media_uri में फोन का content:// या file:// URI देना जरूरी है"
                 }
             }
-            require(event.camera.trim().lowercase(Locale.ROOT) in allowedCameras) {
+            
+            if (normalizedBoardAction in setOf("write", "write_text", "text", "type", "formula", "formula_editor", "insert_formula")) {
+                require(event.boardText.isNotBlank() || event.target.isNotBlank()) {
+                    "Event $n: board_action '${event.boardAction}' के लिए board_text या target में content देना जरूरी है"
+                }
+            }
+            if (normalizedBoardAction in setOf("move_target")) {
+                require(event.value.toFloatOrNull() != null || event.value2.toFloatOrNull() != null) {
+                    "Event $n: move_target के लिए value और/या value2 में numeric offset जरूरी है"
+                }
+            }
+            if (normalizedBoardAction in setOf("set_scale", "set_rotation")) {
+                require(event.value.toFloatOrNull() != null) {
+                    "Event $n: ${event.boardAction} के लिए numeric value जरूरी है"
+                }
+            }
+            if (normalizedBoardAction in setOf("set_ink", "ink_settings", "set_text_style", "text_style")) {
+                require(event.value.isBlank() || event.value.toFloatOrNull() != null) {
+                    "Event $n: ${event.boardAction} की value numeric होनी चाहिए"
+                }
+                require(event.value2.isBlank() || event.value2.toFloatOrNull() != null) {
+                    "Event $n: ${event.boardAction} की value2 numeric होनी चाहिए"
+                }
+            }
+            if (normalizedBoardAction in setOf("graph", "plot_graph", "linear_graph")) {
+                require(event.value.isBlank() || event.value.toFloatOrNull() != null) {
+                    "Event $n: graph slope (value) numeric होना चाहिए"
+                }
+                require(event.value2.isBlank() || event.value2.toFloatOrNull() != null) {
+                    "Event $n: graph intercept (value2) numeric होना चाहिए"
+                }
+            }
+require(event.camera.trim().lowercase(Locale.ROOT) in allowedCameras) {
                 "Event $n: camera control is not implemented; only fixed wide framing is supported"
             }
         }
