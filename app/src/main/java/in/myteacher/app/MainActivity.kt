@@ -227,6 +227,18 @@ private fun jointMotions(point: String, action: String?): List<JointMotion> {
     }
 }
 
+private fun speechVisemeFor(text: String): Int {
+    val ch = text.firstOrNull { it.isLetter() }?.lowercaseChar() ?: return 20
+    return when (ch) {
+        'a', 'आ', 'अ', 'ा', 'ॅ' -> 29
+        'e', 'i', 'ई', 'इ', 'ि', 'ी', 'े', 'ै' -> 30
+        'o', 'u', 'ऊ', 'उ', 'ु', 'ू', 'ो', 'ौ' -> 32
+        'm', 'b', 'p', 'म', 'ब', 'प' -> 33
+        'f', 'v', 'फ', 'व' -> 31
+        else -> 20
+    }
+}
+
 private fun animationForPoint(point: String): String = when (point) {
     "Full body", "Standing" -> "Idle"
     "Face Rig", "Mouth movement", "Jaw movement" -> "Talk"
@@ -386,6 +398,7 @@ private fun TeacherModelPreview(
     selectedExpression: String,
     selectedBodyLanguage: String?,
     isTalking: Boolean = false,
+    speechViseme: Int = 20,
     modifier: Modifier = Modifier
 ) {
     val modelNode = remember { mutableStateOf<ModelNode?>(null) }
@@ -455,13 +468,11 @@ private fun TeacherModelPreview(
 
     // One facial driver owns all morph writes. This prevents blinking, expressions and
     // mouth motion from overwriting one another in separate concurrent coroutines.
-    LaunchedEffect(modelNode.value, selectedExpression, selectedPoint, isTalking) {
+    LaunchedEffect(modelNode.value, selectedExpression, selectedPoint, isTalking, speechViseme) {
         val node = modelNode.value ?: return@LaunchedEffect
         val base = expressionWeights(selectedExpression)
         val talking = isTalking || selectedPoint == "Mouth movement" ||
             selectedPoint == "Jaw movement" || selectedPoint == "Face Rig"
-        val visemes = listOf(29, 30, 32, 33, 31, 20)
-        var visemeIndex = 0
         var lastBlink = 0L
         val startedAt = System.currentTimeMillis()
         while (isActive) {
@@ -469,8 +480,7 @@ private fun TeacherModelPreview(
             val frame = base.copyOf()
             if (talking) {
                 frame[11] = 0.32f
-                frame[visemes[visemeIndex]] = 0.62f
-                visemeIndex = (visemeIndex + 1) % visemes.size
+                frame[speechViseme] = if (speechViseme == 20) 0.38f else 0.68f
             }
             if (selectedPoint == "Eyebrow movement") {
                 val brow = (kotlin.math.sin((now - startedAt) / 360.0) * 0.22 + 0.28).toFloat()
@@ -651,7 +661,7 @@ private fun BoardAssetView(asset: BoardAsset, pdfBitmaps: Map<String, List<Bitma
 }
 
 @Composable
-private fun DigitalClassroomBoard(teacherPoint: String = "Full body", teacherExpression: String = "Neutral", teacherAction: String? = null, scriptEvent: LessonScriptEvent? = null, scriptEventKey: Int = 0, teacherTalking: Boolean = false, teacherVisible: Boolean = true, modifier: Modifier = Modifier, onBoardBoundsChanged: (android.graphics.Rect) -> Unit = {}) {
+private fun DigitalClassroomBoard(teacherPoint: String = "Full body", teacherExpression: String = "Neutral", teacherAction: String? = null, scriptEvent: LessonScriptEvent? = null, scriptEventKey: Int = 0, teacherTalking: Boolean = false, speechViseme: Int = 20, teacherVisible: Boolean = true, modifier: Modifier = Modifier, onBoardBoundsChanged: (android.graphics.Rect) -> Unit = {}) {
     val context = LocalContext.current
     val boards = remember { mutableStateListOf(mutableStateListOf<BoardAsset>()) }
     var boardIndex by remember { mutableIntStateOf(0) }
@@ -1937,6 +1947,7 @@ private fun TeacherOverlay(
                     teacherExpression,
                     teacherAction,
                     teacherTalking,
+                    speechViseme,
                     Modifier.fillMaxWidth(0.92f).fillMaxHeight(0.98f)
                 )
             }
@@ -2005,6 +2016,8 @@ private fun TeacherStudio() {
     var isPlaying by remember { mutableStateOf(false) }
     var isPaused by remember { mutableStateOf(false) }
     var isTeacherSpeaking by remember { mutableStateOf(false) }
+    var speechViseme by remember { mutableIntStateOf(20) }
+    var activeSpeechText by remember { mutableStateOf("") }
     var currentEvent by remember { mutableIntStateOf(-1) }
     var activeScriptEvent by remember { mutableStateOf<LessonScriptEvent?>(null) }
     var scriptEventKey by remember { mutableIntStateOf(0) }
@@ -2031,15 +2044,24 @@ private fun TeacherStudio() {
             override fun onStart(utteranceId: String?) {
                 Handler(Looper.getMainLooper()).post { isTeacherSpeaking = true }
             }
+            override fun onRangeStart(utteranceId: String?, start: Int, end: Int, frame: android.graphics
+.Rect?) {
+                Handler(Looper.getMainLooper()).post {
+                    val spoken = activeSpeechText.substring(start.coerceIn(0, activeSpeechText.length), end.coerceIn(0, activeSpeechText.length))
+                    speechViseme = speechVisemeFor(spoken)
+                }
+            }
             override fun onDone(utteranceId: String?) {
                 Handler(Looper.getMainLooper()).post {
                     isTeacherSpeaking = false
+                    speechViseme = 20
                     speechCompletion?.complete(null)
                 }
             }
             override fun onStop(utteranceId: String?, interrupted: Boolean) {
                 Handler(Looper.getMainLooper()).post {
                     isTeacherSpeaking = false
+                    speechViseme = 20
                     speechCompletion?.complete("TTS playback was stopped before the utterance completed")
                 }
             }
@@ -2047,6 +2069,7 @@ private fun TeacherStudio() {
             override fun onError(utteranceId: String?) {
                 Handler(Looper.getMainLooper()).post {
                     isTeacherSpeaking = false
+                    speechViseme = 20
                     speechCompletion?.complete("Android TTS engine failed while speaking")
                 }
             }
@@ -2077,6 +2100,7 @@ private fun TeacherStudio() {
         activeScriptEvent = null
         tts.stop()
         isTeacherSpeaking = false
+        speechViseme = 20
     }
     fun validateScript(): Boolean = runCatching {
         val parsed = parseLessonScript(scriptJson)
@@ -2318,6 +2342,8 @@ require(event.camera.trim().lowercase(Locale.ROOT) in allowedCameras) {
                         .filter { !it.isNetworkConnectionRequired }
                         .maxByOrNull { it.quality }
                     if (preferredVoice != null) tts.voice = preferredVoice
+                    activeSpeechText = event.dialogue
+                    speechViseme = 20
                     val completion = CompletableDeferred<String?>()
                     speechCompletion = completion
                     val speechParams = Bundle().apply {
@@ -2387,7 +2413,7 @@ require(event.camera.trim().lowercase(Locale.ROOT) in allowedCameras) {
             ) {
                 DigitalClassroomBoard(
                     selectedPoint, selectedExpression, selectedBodyLanguage,
-                    activeScriptEvent, scriptEventKey, isTeacherSpeaking,
+                    activeScriptEvent, scriptEventKey, isTeacherSpeaking, speechViseme,
                     teacherVisible = teacherVisible,
                     onBoardBoundsChanged = { boardCaptureBounds = it }
                 )
