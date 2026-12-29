@@ -81,6 +81,7 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
@@ -1502,7 +1503,9 @@ LaunchedEffect(scriptEventKey, scriptEvent) {
                     }
                 }
             }
-            Box(Modifier.weight(1f).aspectRatio(16f / 9f).onGloballyPositioned { coordinates ->
+            // Keep all pan/zoom content clipped to the 16:9 board viewport.
+            // Gestures must never move or scale the surrounding app controls.
+            Box(Modifier.weight(1f).aspectRatio(16f / 9f).clipToBounds().onGloballyPositioned { coordinates ->
                 val bounds = coordinates.boundsInWindow()
                 onBoardBoundsChanged(android.graphics.Rect(bounds.left.toInt(), bounds.top.toInt(), bounds.right.toInt(), bounds.bottom.toInt()))
             }) {
@@ -1513,7 +1516,13 @@ LaunchedEffect(scriptEventKey, scriptEvent) {
                         if (drawTool == "PAN") { boardPanX += pan.x; boardPanY += pan.y }
                     }
                 }
-                .graphicsLayer { scaleX = boardZoom; scaleY = boardZoom; translationX = boardPanX; translationY = boardPanY }) {
+                .graphicsLayer {
+                    transformOrigin = androidx.compose.ui.graphics.TransformOrigin.Center
+                    scaleX = boardZoom
+                    scaleY = boardZoom
+                    translationX = boardPanX
+                    translationY = boardPanY
+                }) {
             pageAssets.forEach { asset ->
                 val isSelected = selectedId == asset.id
                 val w = if (asset.kind == BoardAssetKind.VIDEO) 220.dp else 240.dp
