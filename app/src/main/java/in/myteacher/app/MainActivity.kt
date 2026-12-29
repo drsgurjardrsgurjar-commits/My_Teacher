@@ -2044,8 +2044,7 @@ private fun TeacherStudio() {
             override fun onStart(utteranceId: String?) {
                 Handler(Looper.getMainLooper()).post { isTeacherSpeaking = true }
             }
-            override fun onRangeStart(utteranceId: String?, start: Int, end: Int, frame: android.graphics
-.Rect?) {
+            override fun onRangeStart(utteranceId: String?, start: Int, end: Int, frame: Int) {
                 Handler(Looper.getMainLooper()).post {
                     val spoken = activeSpeechText.substring(start.coerceIn(0, activeSpeechText.length), end.coerceIn(0, activeSpeechText.length))
                     speechViseme = speechVisemeFor(spoken)
