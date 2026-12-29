@@ -1430,6 +1430,24 @@ LaunchedEffect(scriptEventKey, scriptEvent) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Button(onClick = { importMedia.launch(arrayOf("image/*", "video/*", "application/pdf")) }, modifier = Modifier.weight(1f)) { Text("Photo / PDF / Video Import") }
             }
+            val selectedBoardMedia = assets.firstOrNull { it.id == selectedId && it.kind != BoardAssetKind.TEXT }
+            if (selectedBoardMedia != null) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    OutlinedButton(onClick = {
+                        val idx = assets.indexOfFirst { it.id == selectedBoardMedia.id }
+                        if (idx >= 0) { snapshot(); assets[idx] = assets[idx].copy(scale = 1f, x = 0f, y = 0f, rotation = 0f) }
+                    }, modifier = Modifier.weight(1f)) { Text("Fit to 16:9 Board") }
+                    OutlinedButton(onClick = {
+                        val idx = assets.indexOfFirst { it.id == selectedBoardMedia.id }
+                        if (idx >= 0) { snapshot(); assets[idx] = assets[idx].copy(scale = (assets[idx].scale * 1.2f).coerceAtMost(5f)) }
+                    }, modifier = Modifier.weight(1f)) { Text("Zoom +") }
+                    OutlinedButton(onClick = {
+                        val idx = assets.indexOfFirst { it.id == selectedBoardMedia.id }
+                        if (idx >= 0) { snapshot(); assets[idx] = assets[idx].copy(scale = (assets[idx].scale / 1.2f).coerceAtLeast(0.25f)) }
+                    }, modifier = Modifier.weight(1f)) { Text("Zoom −") }
+                }
+                Text("Image/PDF को बोर्ड के अंदर pinch से zoom और drag से move करें।", color = Color(0xFFB7D9FF), style = MaterialTheme.typography.bodySmall)
+            }
             if (mediaImportStatus.isNotBlank()) Text(mediaImportStatus, color = Color(0xFFB7D9FF), style = MaterialTheme.typography.bodySmall)
             }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -1512,8 +1530,11 @@ LaunchedEffect(scriptEventKey, scriptEvent) {
             Box(Modifier.fillMaxSize().background(Color(0xFFFDFDFD))
                 .pointerInput(drawTool) {
                     detectTransformGestures { _, pan, zoom, _ ->
-                        if (zoom != 1f) boardZoom = (boardZoom * zoom).coerceIn(0.5f, 3.5f)
-                        if (drawTool == "PAN") { boardPanX += pan.x; boardPanY += pan.y }
+                        if (drawTool == "PAN") {
+                            if (zoom != 1f) boardZoom = (boardZoom * zoom).coerceIn(0.5f, 3.5f)
+                            boardPanX += pan.x
+                            boardPanY += pan.y
+                        }
                     }
                 }
                 .graphicsLayer {
@@ -1530,7 +1551,32 @@ LaunchedEffect(scriptEventKey, scriptEvent) {
                 val isBoardMedia = asset.kind != BoardAssetKind.TEXT
                 Box(
                     (if (isBoardMedia) Modifier.fillMaxSize() else Modifier.offset { IntOffset(asset.x.roundToInt(), asset.y.roundToInt()) }.size(w * asset.scale, h * asset.scale))
-                        .graphicsLayer { rotationZ = asset.rotation }
+                        .graphicsLayer {
+                            rotationZ = asset.rotation
+                            if (isBoardMedia) {
+                                scaleX = asset.scale
+                                scaleY = asset.scale
+                                translationX = asset.x
+                                translationY = asset.y
+                            }
+                        }
+                        .then(
+                            if (isBoardMedia) Modifier.pointerInput(asset.id, asset.locked, asset.scale) {
+                                detectTransformGestures { _, pan, zoom, _ ->
+                                    if (!asset.locked) {
+                                        val idx = assets.indexOfFirst { it.id == asset.id }
+                                        if (idx >= 0) {
+                                            val current = assets[idx]
+                                            assets[idx] = current.copy(
+                                                scale = (current.scale * zoom).coerceIn(0.25f, 5f),
+                                                x = current.x + pan.x,
+                                                y = current.y + pan.y
+                                            )
+                                        }
+                                    }
+                                }
+                            } else Modifier
+                        )
                         .then(if (isSelected) Modifier.border(2.dp, Color(0xFF1976D2)) else Modifier)
                         .pointerInput(asset.id, asset.locked) {
                             detectDragGestures(
