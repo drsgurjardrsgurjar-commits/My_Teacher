@@ -98,6 +98,8 @@ import io.github.sceneview.rememberModelInstance
 import io.github.sceneview.node.ModelNode
 import io.github.sceneview.math.Rotation
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.launch
@@ -558,25 +560,29 @@ private data class BoardAsset(
     val revealText: Boolean = false
 )
 
-private fun renderPdfPages(context: android.content.Context, uri: Uri): List<Bitmap> {
+private fun pdfPageCount(context: android.content.Context, uri: Uri): Int {
     val descriptor = if (uri.scheme == "file") {
-        ParcelFileDescriptor.open(File(uri.path ?: return emptyList()), ParcelFileDescriptor.MODE_READ_ONLY)
-    } else {
-        context.contentResolver.openFileDescriptor(uri, "r")
-    } ?: return emptyList()
+        ParcelFileDescriptor.open(File(uri.path ?: return 0), ParcelFileDescriptor.MODE_READ_ONLY)
+    } else context.contentResolver.openFileDescriptor(uri, "r") ?: return 0
+    descriptor.use { parcel -> PdfRenderer(parcel).use { renderer -> renderer.pageCount } }
+}
+
+private fun renderPdfPage(context: android.content.Context, uri: Uri, pageIndex: Int): Bitmap? {
+    val descriptor = if (uri.scheme == "file") {
+        ParcelFileDescriptor.open(File(uri.path ?: return null), ParcelFileDescriptor.MODE_READ_ONLY)
+    } else context.contentResolver.openFileDescriptor(uri, "r") ?: return null
     descriptor.use { parcel ->
         PdfRenderer(parcel).use { renderer ->
-            val result = mutableListOf<Bitmap>()
-            for (index in 0 until renderer.pageCount) {
-                renderer.openPage(index).use { page ->
-                    val width = 1400
-                    val height = (width.toFloat() * page.height / page.width).toInt().coerceAtLeast(1)
-                    val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
-                    page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
-                    result.add(bitmap)
-                }
+            if (pageIndex !in 0 until renderer.pageCount) return null
+            renderer.openPage(pageIndex).use { page ->
+                // Render only the visible page. Rendering every page at import time can
+                // allocate hundreds of MB and terminate the app on ordinary phones.
+                val width = 1000
+                val height = (width.toFloat() * page.height / page.width).toInt().coerceAtLeast(1)
+                val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.RGB_565)
+                page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                bitmap
             }
-            return result
         }
     }
 }
@@ -584,6 +590,16 @@ private fun renderPdfPages(context: android.content.Context, uri: Uri): List<Bit
 @Composable
 private fun BoardAssetView(asset: BoardAsset, pdfBitmaps: Map<String, List<Bitmap>>, modifier: Modifier = Modifier) {
     val context = LocalContext.current
+    val pdfBitmap by produceState<Bitmap?>(
+        initialValue = pdfBitmaps[asset.uri.toString()]?.getOrNull(asset.pdfPage),
+        key1 = asset.uri, key2 = asset.pdfPage
+    ) {
+        if (value == null && asset.kind == BoardAssetKind.PDF_PAGE) {
+            value = withContext(Dispatchers.IO) {
+                runCatching { renderPdfPage(context, asset.uri, asset.pdfPage) }.getOrNull()
+            }
+        }
+    }
     var revealedCharacters by remember(asset.id, asset.caption) { mutableIntStateOf(if (asset.revealText) 0 else asset.caption.length) }
     LaunchedEffect(asset.id, asset.caption, asset.revealText) {
         if (asset.revealText) {
@@ -618,13 +634,16 @@ private fun BoardAssetView(asset: BoardAsset, pdfBitmaps: Map<String, List<Bitma
             else AsyncImage(asset.uri, asset.caption, modifier, contentScale = ContentScale.Fit)
         }
         BoardAssetKind.VIDEO -> AndroidView(
-            factory = { context -> VideoView(context).apply { setVideoURI(asset.uri); setOnPreparedListener { it.isLooping = true; start() } } },
+            factory = { context -> VideoView(context).apply {
+                setVideoURI(asset.uri)
+                setOnPreparedListener { player -> player.isLooping = true; start() }
+                setOnErrorListener { _, _, _ -> true }
+            } },
             modifier = modifier
         )
         BoardAssetKind.PDF_PAGE -> {
-            val bitmap = pdfBitmaps[asset.uri.toString()]?.getOrNull(asset.pdfPage)
-            if (bitmap != null) androidx.compose.foundation.Image(bitmap.asImageBitmap(), asset.caption, modifier, contentScale = ContentScale.Fit)
-                else Box(modifier, contentAlignment = Alignment.Center) { Text("PDF page loading…") }
+            if (pdfBitmap != null) androidx.compose.foundation.Image(pdfBitmap!!.asImageBitmap(), asset.caption, modifier, contentScale = ContentScale.Fit)
+                else Box(modifier, contentAlignment = Alignment.Center) { Text("PDF page loading…", color = Color.DarkGray) }
         }
         BoardAssetKind.TEXT -> Box(modifier.background(Color(asset.textBackgroundArgb)).padding(8.dp), contentAlignment = Alignment.CenterStart) { Text(asset.caption.take(revealedCharacters), color = Color(asset.textColorArgb), fontSize = asset.textSizeSp.sp) }
     }
@@ -707,10 +726,9 @@ private fun DigitalClassroomBoard(teacherPoint: String = "Full body", teacherExp
                 } ?: error("Cannot read selected PDF")
                 Uri.fromFile(target)
             }.getOrElse { uri }
-            val key = localPdf.toString()
-            val rendered = runCatching { renderPdfPages(context, localPdf) }.getOrDefault(emptyList())
-            pdfBitmaps[key] = rendered
-            rendered.indices.forEach { page ->
+            val pageTotal = runCatching { pdfPageCount(context, localPdf) }.getOrDefault(0)
+            require(pageTotal > 0) { "PDF खुल नहीं सकी या उसमें कोई page नहीं है" }
+            (0 until pageTotal).forEach { page ->
                 assets.add(BoardAsset(java.util.UUID.randomUUID().toString(), localPdf, kind, page, caption = "PDF page ${page + 1}", pageNumber = page))
             }
         } else assets.add(BoardAsset(java.util.UUID.randomUUID().toString(), uri, kind, caption = kind.name, pageNumber = pageNumber))
@@ -1303,16 +1321,25 @@ LaunchedEffect(scriptEventKey, scriptEvent) {
         }
     }
 
+    var mediaImportStatus by remember { mutableStateOf("") }
     val importMedia = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
-        uris.forEach { uri ->
-            runCatching { context.contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) }
-            val mime = context.contentResolver.getType(uri).orEmpty()
-            when {
-                mime.startsWith("image/") -> addAsset(uri, BoardAssetKind.IMAGE)
-                mime.startsWith("video/") -> addAsset(uri, BoardAssetKind.VIDEO)
-                mime == "application/pdf" -> addAsset(uri, BoardAssetKind.PDF_PAGE)
-            }
+        var imported = 0
+        val failures = mutableListOf<String>()
+        uris.forEachIndexed { index, uri ->
+            runCatching {
+                runCatching { context.contentResolver.takePersistableUriPermission(uri, android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+                val mime = context.contentResolver.getType(uri).orEmpty()
+                when {
+                    mime.startsWith("image/") -> addAsset(uri, BoardAssetKind.IMAGE)
+                    mime.startsWith("video/") -> addAsset(uri, BoardAssetKind.VIDEO)
+                    mime == "application/pdf" -> addAsset(uri, BoardAssetKind.PDF_PAGE)
+                    else -> error("Unsupported media type: ${mime.ifBlank { "unknown" }}")
+                }
+                imported++
+            }.onFailure { failures.add("${index + 1}: ${it.message ?: it.javaClass.simpleName}") }
         }
+        mediaImportStatus = if (failures.isEmpty()) "$imported media board पर जोड़ी गईं।" else
+            "$imported media जोड़ी गईं; ${failures.size} में error: ${failures.take(3).joinToString(" | ")}"
     }
 
     LaunchedEffect(Unit) {
@@ -1491,9 +1518,9 @@ LaunchedEffect(scriptEventKey, scriptEvent) {
                 val isSelected = selectedId == asset.id
                 val w = if (asset.kind == BoardAssetKind.VIDEO) 220.dp else 240.dp
                 val h = if (asset.kind == BoardAssetKind.VIDEO) 140.dp else 180.dp
+                val isBoardMedia = asset.kind != BoardAssetKind.TEXT
                 Box(
-                    Modifier.offset { IntOffset(asset.x.roundToInt(), asset.y.roundToInt()) }
-                        .size(w * asset.scale, h * asset.scale)
+                    (if (isBoardMedia) Modifier.fillMaxSize() else Modifier.offset { IntOffset(asset.x.roundToInt(), asset.y.roundToInt()) }.size(w * asset.scale, h * asset.scale))
                         .graphicsLayer { rotationZ = asset.rotation }
                         .then(if (isSelected) Modifier.border(2.dp, Color(0xFF1976D2)) else Modifier)
                         .pointerInput(asset.id, asset.locked) {
@@ -1841,9 +1868,10 @@ private fun TeacherOverlay(
     Box(Modifier.fillMaxSize()) {
         AnimatedVisibility(
             visible = visible,
-            modifier = Modifier.align(Alignment.BottomStart).fillMaxWidth(0.44f).fillMaxHeight(0.80f),
-            enter = fadeIn(animationSpec = tween(520)) + scaleIn(initialScale = 0.72f, animationSpec = tween(620)),
-            exit = fadeOut(animationSpec = tween(260)) + scaleOut(targetScale = 0.72f, animationSpec = tween(260))
+            modifier = Modifier.align(Alignment.BottomStart).fillMaxWidth(0.42f).fillMaxHeight(0.72f),
+            // Position and bounds remain identical before and after entry; only opacity changes.
+            enter = fadeIn(animationSpec = tween(420)),
+            exit = fadeOut(animationSpec = tween(220))
         ) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
                 if (glowActive) {
@@ -1907,7 +1935,7 @@ private fun TeacherStudio() {
     }
     var selectedPoint by remember { mutableStateOf("Full body") }
     var selectedExpression by remember { mutableStateOf("Neutral") }
-    var teacherVisible by remember { mutableStateOf(true) }
+    var teacherVisible by remember { mutableStateOf(false) }
     var selectedBodyLanguage by remember { mutableStateOf<String?>(null) }
     var scriptJson by remember { mutableStateOf("""{
   "lesson": "भारत का संविधान",
