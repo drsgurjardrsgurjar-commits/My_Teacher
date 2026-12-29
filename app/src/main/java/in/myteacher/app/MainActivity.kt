@@ -1374,8 +1374,7 @@ LaunchedEffect(scriptEventKey, scriptEvent) {
                     .map { it.uri }
                     .distinctBy { it.toString() }
                     .forEach { pdfUri ->
-                        val restoredPages = runCatching { renderPdfPages(context, pdfUri) }.getOrDefault(emptyList())
-                        if (restoredPages.isNotEmpty()) pdfBitmaps[pdfUri.toString()] = restoredPages
+                        // PDF pages are rendered on demand by BoardAssetView to keep memory bounded.
                     }
                 boardIndex = root.optInt("active", 0).coerceIn(0, boards.lastIndex)
                 pageNumber = root.optInt("activePage", 0).coerceAtLeast(0)
@@ -1430,6 +1429,7 @@ LaunchedEffect(scriptEventKey, scriptEvent) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Button(onClick = { importMedia.launch(arrayOf("image/*", "video/*", "application/pdf")) }, modifier = Modifier.weight(1f)) { Text("Photo / PDF / Video Import") }
             }
+            if (mediaImportStatus.isNotBlank()) Text(mediaImportStatus, color = Color(0xFFB7D9FF), style = MaterialTheme.typography.bodySmall)
             }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
             if (!fullScreen) {
